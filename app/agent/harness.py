@@ -37,6 +37,7 @@ from app.agent.exceptions import (
     MaxToolCallsExceededError,
     ToolTimeoutError,
     classify_exception,
+    friendly_user_message,
 )
 from app.agent.state import ExecutionStatus
 from app.agent.trace import AgentTrace, StepKind, StepStatus, summarize_text
@@ -219,7 +220,7 @@ class AgentHarness:
             status = ExecutionStatus.CANCELLED if exc.category == ErrorCategory.CANCELLED else ExecutionStatus.FAILED
             self.agent.execution.mark_failed(str(exc.code), exc.message)
             self.agent.trace.finish(str(status), error_code=str(exc.code), error_message=exc.message)
-            yield {"type": "text", "content": f"任务未能完成：{exc.message}"}
+            yield {"type": "text", "content": f"任务未能完成：{friendly_user_message(exc)}"}
             yield {"type": "done"}
 
     # -- 工具执行（带超时 + 有限重试） --------------------------------------

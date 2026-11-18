@@ -53,8 +53,7 @@ class ErrorCode(StrEnum):
 
 
 # 建议模型采取的行动，作为 Observation 的一部分
-_HINTS: dict[ErrorCategory, str] = {
-    ErrorCategory.RECOVERABLE: "这是临时性错误，可修正参数后重试一次；若仍失败请改用其他方式完成目标。",
+_HINTS: dict[ErrorCategory, str] = {    ErrorCategory.RECOVERABLE: "这是临时性错误，可修正参数后重试一次；若仍失败请改用其他方式完成目标。",
     ErrorCategory.TIMEOUT: "本次调用超时，请缩小查询范围或减少输入规模后重试。",
     ErrorCategory.ARGUMENT: "参数不合法，请根据错误说明修正参数格式后重新调用；不要重复使用同样的错误参数。",
     ErrorCategory.PERMISSION: "该操作被安全策略拒绝，请不要重试，请改用被允许的方式或向用户说明。",
@@ -172,6 +171,33 @@ class MaxToolCallsExceededError(AgentError):
 # 常见 Python 异常 -> AgentError 的映射。
 # 注意：json.JSONDecodeError 是 ValueError 的子类，必须先于 ValueError 判断。
 _ARGUMENT_EXCS = (ValueError, TypeError, KeyError, AttributeError)
+
+
+def _friendly_llm_message(raw: str) -> str | None:
+    """把云厂商原始报错翻译成面向用户的友好文案。
+
+    联调发现（S10）：DashScope 欠费时 OpenAI 兼容层抛
+    `Error code: 400 - {... 'Arrearage' ... overdue-payment ...}`，
+    原样透传到前端 SSE 会变成天书且泄露计费细节。这里做一层翻译，
+    原始细节保留在 `detail` 里供 Trace/日志排查，前端只看到友好文案。
+    """
+    lowered = raw.lower()
+    if "arrearage" in lowered or "overdue" in lowered or "欠费" in raw:
+        return "模型服务暂时不可用（账户欠费），请稍后再试或联系管理员处理"
+    if "invalid api key" in lowered or "unauthorized" in lowered or "401" in lowered:
+        return "模型服务鉴权失败，请联系管理员检查服务配置"
+    if "quota" in lowered or "rate limit" in lowered or "429" in lowered:
+        return "模型服务当前繁忙（限流），请稍后重试"
+    return None
+
+
+def friendly_user_message(exc: BaseException) -> str:
+    """给 SSE/前端展示的用户侧文案：优先友好翻译，兜底原文（截断防刷屏）。"""
+    raw = str(exc) or exc.__class__.__name__
+    mapped = _friendly_llm_message(raw)
+    if mapped:
+        return mapped
+    return raw[:300]
 
 
 def classify_exception(exc: BaseException, tool_name: str | None = None) -> AgentError:

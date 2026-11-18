@@ -18,7 +18,7 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any
 
-from app.agent.exceptions import AgentError, ErrorCategory, ErrorCode, classify_exception
+from app.agent.exceptions import AgentError, ErrorCategory, ErrorCode, classify_exception, friendly_user_message
 from app.agent.state import AgentExecutionState, ExecutionStatus, ToolCallRecord
 from app.agent.trace import AgentTrace, StepKind, StepStatus, summarize_text
 from app.memory.manager import MemoryManager
@@ -240,7 +240,7 @@ class BaseAgent(ABC):
                 error_message=exc.message,
             )
             logger.warning("agent stream aborted code=%s message=%s", exc.code, exc.message)
-            yield {"type": "text", "content": f"任务未能完成：{exc.message}"}
+            yield {"type": "text", "content": f"任务未能完成：{friendly_user_message(exc)}"}
             yield {"type": "done"}
         except Exception as exc:  # pragma: no cover - 兜底
             error = classify_exception(exc)
@@ -248,7 +248,7 @@ class BaseAgent(ABC):
             self.execution.mark_failed(str(error.code), error.message)
             self.trace.finish("FAILED", error_code=str(error.code), error_message=error.message)
             logger.exception("agent stream failed unexpectedly")
-            yield {"type": "text", "content": f"任务未能完成：{error.message}"}
+            yield {"type": "text", "content": f"任务未能完成：{friendly_user_message(exc)}"}
             yield {"type": "done"}
 
     # -- 记忆 ---------------------------------------------------------------
