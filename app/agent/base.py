@@ -1,81 +1,387 @@
+"""Agent 基类：执行循环与状态管理。
+
+第二阶段改造要点（对应第一阶段审查报告 P0-1/P0-2/P0-3）：
+- 统一执行状态：引入 `AgentExecutionState`（app/agent/state.py），不再用零散属性；
+- 引入 Trace：每步记录结构化执行轨迹（app/agent/trace.py）；
+- 修复续跑崩溃（C1）：实现 `restore_run_state`；
+- 工具失败不再终止整轮对话（C2/C3）：异常分类后回灌 Observation，让模型自行调整；
+- 保留原有 `run` / `run_stream` 签名与 SSE 事件协议，前端无需改动。
+
+设计约束：不引入状态机框架；执行上限/超时/取消等控制参数由 Harness（第三阶段）注入。
+"""
+from __future__ import annotations
+
+import asyncio
 import json
+import logging
+import time
 from abc import ABC, abstractmethod
-from app.schema import AgentState, Memory, Message
+from typing import Any
+
+from app.agent.exceptions import AgentError, ErrorCategory, ErrorCode, classify_exception
+from app.agent.state import AgentExecutionState, ExecutionStatus, ToolCallRecord
+from app.agent.trace import AgentTrace, StepKind, StepStatus, summarize_text
+from app.memory.manager import MemoryManager
+from app.memory.short_term import BudgetedMemory
+from app.schema import AgentState, Function, Memory, Message, ToolCall
+
+logger = logging.getLogger(__name__)
 
 
 class BaseAgent(ABC):
-    name: str
+    name: str = "BaseAgent"
     system_prompt: str = ""
     next_prompt: str = ""
-
     state: AgentState = AgentState.IDLE
     max_steps: int = 10
     current_steps: int = 0
     memory: Memory
 
-    def __init__(self):
-        self.memory = Memory()
+    def __init__(self) -> None:
+        # 短期记忆：带 token 预算（第六阶段 5.1）
+        # 用 BudgetedMemory 替换原来的朴素 Memory（保留 .messages / .add_message 接口）。
+        self.memory = BudgetedMemory()
+        # 记忆管理器：统一编排短期/长期/画像（第六阶段）
+        self.memory_manager = MemoryManager(short_term=self.memory)
+        # 第二阶段新增：统一执行状态 + 执行轨迹
+        self.execution: AgentExecutionState = AgentExecutionState(agent_name=self.name)
+        self.trace: AgentTrace = AgentTrace(agent_name=self.name)
+        # 由 Harness / 控制器注入；默认不限
+        self.max_tool_calls: int | None = None
+        self.total_timeout: float | None = None
+        self._cancelled = False
+        # 本轮注入的记忆上下文（画像 + 长期记忆）
+        self.memory_context: str = ""
 
+    # -- 上下文 -------------------------------------------------------------
+    def bind_context(
+        self,
+        *,
+        conversation_id: str | None = None,
+        user_id: str | None = None,
+        task_id: str | None = None,
+    ) -> None:
+        """绑定任务上下文（conversation_id / user_id / task_id）。"""
+        if conversation_id is not None:
+            self.execution.conversation_id = conversation_id
+        if user_id is not None:
+            self.execution.user_id = user_id
+        if task_id is not None:
+            self.execution.task_id = task_id
+            self.trace.task_id = task_id
+            self.trace.conversation_id = conversation_id
+            self.trace.user_id = user_id
+
+    def cancel(self) -> None:
+        """请求取消当前任务（在每步边界检查）。"""
+        self._cancelled = True
+        self.execution.cancel_requested = True
+
+    def _check_cancelled(self) -> None:
+        if self._cancelled or self.execution.cancel_requested:
+            from app.agent.exceptions import AgentCancelledError
+
+            raise AgentCancelledError("用户主动终止任务")
+
+    def _check_deadline(self) -> None:
+        """检查总耗时上限。"""
+        if self.total_timeout is None:
+            return
+        elapsed = time.time() - self.execution.started_at
+        if elapsed > self.total_timeout:
+            from app.agent.exceptions import AgentTimeoutError
+
+            raise AgentTimeoutError(f"任务总耗时超过上限 {self.total_timeout}s")
+
+    # -- 主循环（非流式） ---------------------------------------------------
     async def run(self, user_prompt: str = None) -> str:
         self.state = AgentState.RUNNING
+        self.execution.mark_running()
+        self.trace.start()
         if user_prompt:
+            self.execution.current_input = user_prompt
             self.update_memory("user", user_prompt)
+            await self.on_user_input(user_prompt)
+            self.load_memory_context()
 
-        while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
-            self.current_steps += 1
-            step_result = await self.step()
+        try:
+            while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
+                self._check_cancelled()
+                self._check_deadline()
+                self.current_steps += 1
+                self.execution.current_step = self.current_steps
+                step_result = await self.step()
 
-            if self.state == AgentState.WAITING_FOR_HUMAN:
-                return step_result
-
-            if self.state == AgentState.FINISHED:
-                return step_result
-
-        return "已达到最大步数，对话结束"
-
-    async def run_stream(self, user_prompt: str = None, run_id: str | None = None, chat_id: str | None = None):
-        """流式版主循环：把 think_stream 产出的 token 逐个 yield 出去。"""
-        self.state = AgentState.RUNNING
-        if user_prompt:
-            self.update_memory("user", user_prompt)
-
-        while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
-            self.current_steps += 1
-            self.tool_calls_buffer = []  # 每步重置
-
-            # think_stream 把文本 token 逐个 yield，这里直接转发成事件
-            async for token in self.think_stream():
-                yield {"type": "text", "content": token}
-
-            if self.tool_calls_buffer:  # 这步是要调工具
-                action_result = await self.act()
                 if self.state == AgentState.WAITING_FOR_HUMAN:
-                    payload = json.loads(action_result.split("__ASK_HUMAN__:", 1)[1].strip())
-                    if run_id and hasattr(self, "save_run_state"):
-                        self.save_run_state(run_id, chat_id)
-                    yield {"type": "ask_human", "data": {
-                        "question": payload.get("question"),
-                        "options": payload.get("options", []),
-                        "status": "WAITING",
-                    }}
-                    yield {"type": "done"}
-                    return
+                    self.execution.mark_waiting_for_human()
+                    self.trace.finish("WAITING_FOR_HUMAN")
+                    return step_result
+
                 if self.state == AgentState.FINISHED:
+                    self.execution.mark_finished(step_result)
+                    self.trace.finish("SUCCESS")
+                    self.trace.final_answer = step_result
+                    return step_result
+
+            message = "已达到最大步数，对话结束"
+            self.execution.mark_failed(str(ErrorCode.AGENT_MAX_STEPS), message)
+            self.trace.finish("FAILED", error_code=str(ErrorCode.AGENT_MAX_STEPS), error_message=message)
+            return message
+        except AgentError as exc:
+            self.state = AgentState.ERROR
+            if exc.category == ErrorCategory.CANCELLED:
+                self.execution.mark_cancelled(str(exc.code), exc.message)
+            else:
+                self.execution.mark_failed(str(exc.code), exc.message)
+            self.trace.finish(
+                "CANCELLED" if exc.category == ErrorCategory.CANCELLED else "FAILED",
+                error_code=str(exc.code),
+                error_message=exc.message,
+            )
+            self.trace.record(
+                StepKind.ERROR,
+                status=StepStatus.FAILED,
+                error_code=str(exc.code),
+                error_category=str(exc.category),
+                error_message=exc.message,
+            )
+            return f"任务未能完成：{exc.message}"
+        except Exception as exc:  # pragma: no cover - 兜底
+            error = classify_exception(exc)
+            self.state = AgentState.ERROR
+            self.execution.mark_failed(str(error.code), error.message)
+            self.trace.finish("FAILED", error_code=str(error.code), error_message=error.message)
+            logger.exception("agent run failed unexpectedly")
+            return f"任务未能完成：{error.message}"
+
+    # -- 主循环（流式） -----------------------------------------------------
+    async def run_stream(
+        self,
+        user_prompt: str = None,
+        run_id: str | None = None,
+        chat_id: str | None = None,
+    ):
+        """流式版主循环：把 think_stream 产出的 token 逐个 yield 出去。
+
+        对外事件协议保持不变（前端 ai-love-uniapp 依赖）：
+          {"type": "text", "content": str}
+          {"type": "ask_human", "data": {...}}
+          {"type": "done"}
+        """
+        self.state = AgentState.RUNNING
+        self.execution.mark_running()
+        self.trace.start()
+        self.bind_context(conversation_id=chat_id)
+        if run_id:
+            self.execution.task_id = run_id
+            self.trace.task_id = run_id
+        if user_prompt:
+            self.execution.current_input = user_prompt
+            self.update_memory("user", user_prompt)
+            await self.on_user_input(user_prompt)
+
+        try:
+            while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
+                self._check_cancelled()
+                self._check_deadline()
+                self.current_steps += 1
+                self.execution.current_step = self.current_steps
+                self.tool_calls_buffer = []  # 每步重置
+
+                # think_stream 把文本 token 逐个 yield，这里直接转发成事件
+                async for token in self.think_stream():
+                    yield {"type": "text", "content": token}
+
+                if self.tool_calls_buffer:  # 这步是要调工具
+                    action_result = await self.act()
+                    if self.state == AgentState.WAITING_FOR_HUMAN:
+                        payload = json.loads(action_result.split("__ASK_HUMAN__:", 1)[1].strip())
+                        if run_id and hasattr(self, "save_run_state"):
+                            self.save_run_state(run_id, chat_id)
+                        self.execution.mark_waiting_for_human()
+                        self.trace.finish("WAITING_FOR_HUMAN")
+                        yield {"type": "ask_human", "data": {
+                            "question": payload.get("question"),
+                            "options": payload.get("options", []),
+                            "status": "WAITING",
+                        }}
+                        yield {"type": "done"}
+                        return
+                    if self.state == AgentState.FINISHED:
+                        self.execution.mark_finished(action_result or "")
+                        self.trace.finish("SUCCESS")
+                        self.trace.final_answer = action_result
+                        yield {"type": "done"}
+                        return
+                    # 否则继续循环（工具结果已入 memory）
+                else:  # 纯文本，token 已流完
+                    self.state = AgentState.FINISHED
+                    final = getattr(self, "last_step_answer", "") or ""
+                    self.execution.mark_finished(final)
+                    self.trace.finish("SUCCESS")
+                    self.trace.final_answer = final
                     yield {"type": "done"}
                     return
-                # 否则继续循环（工具结果已入 memory）
-            else:  # 纯文本，token 已流完
-                self.state = AgentState.FINISHED
-                yield {"type": "done"}
-                return
 
-        yield {"type": "text", "content": "已达到最大步数，对话结束"}
-        yield {"type": "done"}
+            message = "已达到最大步数，对话结束"
+            self.execution.mark_failed(str(ErrorCode.AGENT_MAX_STEPS), message)
+            self.trace.finish("FAILED", error_code=str(ErrorCode.AGENT_MAX_STEPS), error_message=message)
+            yield {"type": "text", "content": message}
+            yield {"type": "done"}
+        except AgentError as exc:
+            self.state = AgentState.ERROR
+            if exc.category == ErrorCategory.CANCELLED:
+                self.execution.mark_cancelled(str(exc.code), exc.message)
+            else:
+                self.execution.mark_failed(str(exc.code), exc.message)
+            self.trace.finish(
+                "CANCELLED" if exc.category == ErrorCategory.CANCELLED else "FAILED",
+                error_code=str(exc.code),
+                error_message=exc.message,
+            )
+            logger.warning("agent stream aborted code=%s message=%s", exc.code, exc.message)
+            yield {"type": "text", "content": f"任务未能完成：{exc.message}"}
+            yield {"type": "done"}
+        except Exception as exc:  # pragma: no cover - 兜底
+            error = classify_exception(exc)
+            self.state = AgentState.ERROR
+            self.execution.mark_failed(str(error.code), error.message)
+            self.trace.finish("FAILED", error_code=str(error.code), error_message=error.message)
+            logger.exception("agent stream failed unexpectedly")
+            yield {"type": "text", "content": f"任务未能完成：{error.message}"}
+            yield {"type": "done"}
 
+    # -- 记忆 ---------------------------------------------------------------
     def update_memory(self, role: str, content: str):
-        """往 memory 里加一条 Message"""
+        """往 memory 里加一条 Message。"""
         message = Message(role=role, content=content)
         self.memory.add_message(message)
+
+    async def on_user_input(self, user_input: str) -> None:
+        """收到用户输入时的钩子。
+
+        默认空实现；第四阶段由 ToolCallAgent 覆写为「Skill 选择 + 加载」。
+        放在这里（而不是直接写在 run 里）是为了保持 BaseAgent 与 Skill 系统的解耦：
+        不接 Skill 的 Agent 行为完全不变。
+        """
+        return None
+
+    # -- 记忆上下文（第六阶段） ---------------------------------------------
+    def load_memory_context(self) -> str:
+        """加载长期记忆 + 画像上下文。
+
+        画像 **always 注入**（用户已确认）；情景/语义记忆按预算截断。
+        失败时降级为空上下文，不影响主链路。
+        """
+        user_id = self.execution.user_id
+        if not user_id:
+            self.memory_context = ""
+            return self.memory_context
+
+        try:
+            context = self.memory_manager.build_context(user_id)
+        except Exception:
+            logger.exception("load memory context failed user_id=%s", user_id)
+            self.memory_context = ""
+            return self.memory_context
+
+        self.memory_context = context.text
+        self.execution.memory_context = context.text[:2000]
+        self.trace.memory_context_chars = len(context.text)
+        if context.text:
+            self.trace.record(
+                StepKind.MEMORY_CONTEXT,
+                extra={
+                    "chars": len(context.text),
+                    "profile_keys": list(context.profile.keys()),
+                    "fact_count": len(context.facts),
+                    "summary_count": len(context.summaries),
+                    "degraded": context.degraded,
+                },
+            )
+        return self.memory_context
+
+    def _record_tool_call(
+        self,
+        tool_name: str,
+        args_summary: str,
+        result_summary: str,
+        *,
+        status: str = "OK",
+        error: AgentError | None = None,
+        elapsed_ms: float = 0.0,
+        attempt: int = 1,
+        tool_call_id: str | None = None,
+    ) -> ToolCallRecord:
+        """同时写入统一状态与 Trace。"""
+        record = ToolCallRecord(
+            tool_call_id=tool_call_id or "",
+            tool_name=tool_name,
+            args_summary=args_summary,
+            result_summary=result_summary,
+            status=status,
+            error_code=str(error.code) if error else None,
+            error_category=str(error.category) if error else None,
+            error_message=error.message if error else None,
+            elapsed_ms=elapsed_ms,
+            attempt=attempt,
+        )
+        self.execution.add_tool_call(record)
+        self.trace.record(
+            StepKind.TOOL_CALL,
+            status=StepStatus.OK if status == "OK" else StepStatus.FAILED,
+            tool_name=tool_name,
+            tool_args_summary=args_summary,
+            tool_result_summary=result_summary,
+            tool_call_id=record.tool_call_id,
+            error_code=record.error_code,
+            error_category=record.error_category,
+            error_message=record.error_message,
+            elapsed_ms=elapsed_ms,
+        )
+        return record
+
+    def _check_tool_call_budget(self) -> None:
+        """工具调用次数上限检查（超限直接终止任务）。"""
+        if self.max_tool_calls is None:
+            return
+        if self.execution.tool_call_count >= self.max_tool_calls:
+            from app.agent.exceptions import MaxToolCallsExceededError
+
+            raise MaxToolCallsExceededError(
+                f"工具调用次数已达上限 {self.max_tool_calls}"
+            )
+
+    # -- 运行态持久化（C1 修复） -------------------------------------------
+    def restore_run_state(self, run_state: Any) -> None:
+        """从 AgentRunState 恢复 memory / steps / state。
+
+        原实现中 `resume_with_human_reply` 调用了本方法，但基类从未定义它，
+        导致 ask_human 续跑链路 100% 抛 AttributeError（审查报告 C1）。
+        """
+        self.memory.messages = list(getattr(run_state, "memory", []) or [])
+        self.current_steps = int(getattr(run_state, "steps", 0) or 0)
+        restored_state = getattr(run_state, "state", None)
+        if restored_state is not None:
+            self.state = restored_state
+        self.execution.current_step = self.current_steps
+
+        # pending_tool_calls 以 dict 形式持久化（ToolCall.model_dump()），这里还原成模型对象
+        pending: list[ToolCall] = []
+        for call in list(getattr(run_state, "pending_tool_calls", []) or []):
+            function = call.get("function") or {}
+            pending.append(
+                ToolCall(
+                    id=str(call.get("id", "")),
+                    type="function",
+                    function=Function(
+                        name=str(function.get("name", "")),
+                        arguments=str(function.get("arguments", "{}")),
+                    ),
+                )
+            )
+        self.pending_tool_calls = pending
+        self.tool_calls_buffer = list(pending)
 
     @abstractmethod
     async def step(self) -> str:

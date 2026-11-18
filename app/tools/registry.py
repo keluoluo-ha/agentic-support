@@ -1,0 +1,263 @@
+"""统一工具注册表（第五阶段 8.1）。
+
+原状：工具只是一串 `ToolCollection(BaseTool, ...)`，没有元数据、没有权限概念、
+没有超时/只读标记。导致"哪些工具在什么场景下可用"完全靠人记。
+
+本模块给每个工具补上结构化元数据，并引入**角色（role）** 概念：
+
+    Role（会话角色）-> 允许使用的工具集合
+
+权限模型（用户已确认：按角色/会话声明）：
+- `visitor`  访客/只读咨询：只能查，不能写文件，不能跑命令
+- `member`   普通用户（默认）：可写工作目录文件、可生成 PDF、可下载资源
+- `developer` 开发者：额外允许终端命令
+
+选择器只把**当前角色允许的工具**暴露给模型（`to_params`），
+所以越权工具模型根本看不到，而不是"看到了但被拒绝"。
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Iterable
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# 角色
+# ---------------------------------------------------------------------------
+
+ROLE_VISITOR = "visitor"
+ROLE_MEMBER = "member"
+ROLE_DEVELOPER = "developer"
+
+# 角色 -> 允许的工具名
+ROLE_TOOLS: dict[str, tuple[str, ...]] = {
+    ROLE_VISITOR: (
+        "get_current_datetime",
+        "web_search",
+        "knowledge_base",
+        "web_scraping",
+        "ask_human",
+        "terminate",
+    ),
+    ROLE_MEMBER: (
+        "get_current_datetime",
+        "web_search",
+        "knowledge_base",
+        "web_scraping",
+        "ask_human",
+        "terminate",
+        "file_operation",
+        "pdf_generate",
+        "resource_download",
+    ),
+    ROLE_DEVELOPER: (
+        "get_current_datetime",
+        "web_search",
+        "knowledge_base",
+        "web_scraping",
+        "ask_human",
+        "terminate",
+        "file_operation",
+        "pdf_generate",
+        "resource_download",
+        "terminal",
+    ),
+}
+
+DEFAULT_ROLE = ROLE_MEMBER
+
+
+# ---------------------------------------------------------------------------
+# 工具元数据
+# ---------------------------------------------------------------------------
+
+# 工具分类
+CATEGORY_TIME = "time"
+CATEGORY_SEARCH = "search"
+CATEGORY_KNOWLEDGE = "knowledge"
+CATEGORY_INTERACTION = "interaction"
+CATEGORY_FILE = "file"
+CATEGORY_EXECUTION = "execution"
+
+
+@dataclass
+class ToolMetadata:
+    """一个工具的治理元数据。"""
+
+    name: str
+    description: str = ""
+    category: str = CATEGORY_INTERACTION
+    # 是否只读（只读工具风险低，可放心开放给 visitor）
+    read_only: bool = True
+    # 默认超时（秒）
+    timeout: float = 30.0
+    # 该工具需要的最低角色
+    min_role: str = ROLE_VISITOR
+    # 风险等级：low / medium / high
+    risk: str = "low"
+    # 额外标签
+    tags: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "category": self.category,
+            "read_only": self.read_only,
+            "timeout": self.timeout,
+            "min_role": self.min_role,
+            "risk": self.risk,
+            "tags": list(self.tags),
+        }
+
+
+# 角色等级（数字越大权限越高）
+ROLE_LEVEL: dict[str, int] = {
+    ROLE_VISITOR: 0,
+    ROLE_MEMBER: 1,
+    ROLE_DEVELOPER: 2,
+}
+
+
+def role_at_least(role: str, required: str) -> bool:
+    """当前角色是否 >= 要求的最低角色。"""
+    return ROLE_LEVEL.get(role, 0) >= ROLE_LEVEL.get(required, 0)
+
+
+# 工具默认元数据表（未显式登记的工具走这里的兜底）
+DEFAULT_METADATA: dict[str, ToolMetadata] = {
+    "get_current_datetime": ToolMetadata(
+        name="get_current_datetime", category=CATEGORY_TIME,
+        description="获取当前日期时间", read_only=True, timeout=5.0, risk="low",
+    ),
+    "web_search": ToolMetadata(
+        name="web_search", category=CATEGORY_SEARCH,
+        description="联网搜索公开信息", read_only=True, timeout=30.0, risk="low",
+    ),
+    "knowledge_base": ToolMetadata(
+        name="knowledge_base", category=CATEGORY_KNOWLEDGE,
+        description="检索知识库（RAG）", read_only=True, timeout=30.0, risk="low",
+    ),
+    "web_scraping": ToolMetadata(
+        name="web_scraping", category=CATEGORY_SEARCH,
+        description="抓取指定网页正文", read_only=True, timeout=30.0, risk="medium",
+    ),
+    "ask_human": ToolMetadata(
+        name="ask_human", category=CATEGORY_INTERACTION,
+        description="向用户提问并等待回答", read_only=True, timeout=120.0, risk="low",
+    ),
+    "terminate": ToolMetadata(
+        name="terminate", category=CATEGORY_INTERACTION,
+        description="结束当前任务并返回最终结果", read_only=True, timeout=5.0, risk="low",
+    ),
+    "file_operation": ToolMetadata(
+        name="file_operation", category=CATEGORY_FILE,
+        description="在受限工作目录内读取、写入或列出文件",
+        read_only=False, timeout=15.0, min_role=ROLE_MEMBER, risk="medium",
+    ),
+    "pdf_generate": ToolMetadata(
+        name="pdf_generate", category=CATEGORY_FILE,
+        description="生成 PDF 文档", read_only=False, timeout=60.0,
+        min_role=ROLE_MEMBER, risk="medium",
+    ),
+    "resource_download": ToolMetadata(
+        name="resource_download", category=CATEGORY_FILE,
+        description="下载网络资源到本地工作目录", read_only=False, timeout=60.0,
+        min_role=ROLE_MEMBER, risk="medium",
+    ),
+    "terminal": ToolMetadata(
+        name="terminal", category=CATEGORY_EXECUTION,
+        description="执行受限终端命令", read_only=False, timeout=30.0,
+        min_role=ROLE_DEVELOPER, risk="high",
+    ),
+}
+
+
+class ToolRegistry:
+    """工具注册表：持有工具实例 + 元数据，并按角色过滤。"""
+
+    def __init__(self, tools: Iterable[Any] | None = None) -> None:
+        self._tools: dict[str, Any] = {}
+        self._metadata: dict[str, ToolMetadata] = {}
+        for tool in tools or []:
+            self.register(tool)
+
+    # -- 注册 ---------------------------------------------------------------
+    def register(self, tool: Any, metadata: ToolMetadata | None = None) -> None:
+        name = getattr(tool, "name", None)
+        if not name:
+            raise ValueError("工具必须有 name")
+        self._tools[name] = tool
+        self._metadata[name] = metadata or DEFAULT_METADATA.get(name) or ToolMetadata(
+            name=name, description=getattr(tool, "description", "") or ""
+        )
+
+    def register_metadata(self, metadata: ToolMetadata) -> None:
+        """只登记元数据（工具实例后注册）。"""
+        self._metadata[metadata.name] = metadata
+
+    # -- 查询 ---------------------------------------------------------------
+    def get(self, name: str) -> Any | None:
+        return self._tools.get(name)
+
+    def has(self, name: str) -> bool:
+        return name in self._tools
+
+    def metadata(self, name: str) -> ToolMetadata | None:
+        return self._metadata.get(name)
+
+    def names(self) -> list[str]:
+        return list(self._tools.keys())
+
+    def all_tools(self) -> list[Any]:
+        return list(self._tools.values())
+
+    def __len__(self) -> int:
+        return len(self._tools)
+
+    def __contains__(self, name: object) -> bool:
+        return name in self._tools
+
+    # -- 权限过滤 -----------------------------------------------------------
+    def allowed_for_role(self, role: str = DEFAULT_ROLE) -> list[Any]:
+        """当前角色允许使用的工具实例。
+
+        判定规则（两级）：
+        1. **显式策略**：工具名出现在 `ROLE_TOOLS[role]` 里 -> 允许；
+        2. **未列入任何角色的工具**（自定义/第三方/测试工具）-> 按元数据的
+           `min_role` 判定，保证注册表可扩展 —— 新加工具不会因为"忘了配角色表"
+           就变成永远不可达。
+
+        出现在别的角色但不在当前角色的工具 -> 拒绝（这是刻意的策略）。
+        """
+        listed_anywhere = set()
+        for names in ROLE_TOOLS.values():
+            listed_anywhere.update(names)
+
+        allowed = ROLE_TOOLS.get(role, ROLE_TOOLS[DEFAULT_ROLE])
+        result = []
+        for name, tool in self._tools.items():
+            if name in allowed:
+                result.append(tool)
+                continue
+            if name in listed_anywhere:
+                # 显式策略里没有它 -> 该角色不允许
+                continue
+            metadata = self._metadata.get(name)
+            if metadata is None or role_at_least(role, metadata.min_role):
+                result.append(tool)
+        return result
+
+    def denied_for_role(self, role: str = DEFAULT_ROLE) -> list[str]:
+        """当前角色**不允许**的工具名（用于审计与调试）。"""
+        allowed = {t.name for t in self.allowed_for_role(role)}
+        return [name for name in self._tools if name not in allowed]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tools": [self._metadata[name].to_dict() for name in self._tools if name in self._metadata],
+            "roles": {role: list(tools) for role, tools in ROLE_TOOLS.items()},
+        }

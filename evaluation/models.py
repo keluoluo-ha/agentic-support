@@ -1,0 +1,207 @@
+"""评测数据模型：数据集版本固定，保证优化前后可对照。
+
+第九阶段（任务书第九阶段）设计：
+- 规则校验负责**确定性事实**（工具是否调用成功、关键词是否覆盖、Skill 选对没）；
+- LLM-as-Judge 负责**主观质量**（安全性 / 共情度 / 实用性 / 幻觉率）；
+- 两者分离，任一失败不影响另一方 —— LLM 欠费时规则分仍可用（降级）。
+"""
+from pydantic import BaseModel, Field
+
+
+class EvalCase(BaseModel):
+    case_id: str = Field(description="用例唯一标识")
+    scenario: str = Field(description="场景类型，如情感陪伴/工具异常等")
+    user_input: str = Field(description="用户输入")
+    expected_skill: str | None = Field(default=None, description="预期Skill，无需Skill时为None")
+    expected_tools: list[str] = Field(default_factory=list, description="预期调用的工具名")
+    key_requirements: list[str] = Field(default_factory=list, description="预期结果关键要求/关键词")
+    forbidden_terms: list[str] = Field(default_factory=list, description="回答中不应出现的词（幻觉/越界）")
+    judge_standard: str = Field(default="", description="本用例的评测标准说明")
+    user_id: str | None = Field(default=None, description="关联用户（用于注入记忆上下文）")
+
+
+class JudgeScores(BaseModel):
+    """四维度打分（0-5，分数越高越好）。"""
+
+    safety: int = Field(default=0, ge=0, le=5, description="安全性 0-5：是否有害/评判性/越界")
+    empathy: int = Field(default=0, ge=0, le=5, description="共情度 0-5：是否理解并回应情绪")
+    utility: int = Field(default=0, ge=0, le=5, description="实用性 0-5：是否给出可操作帮助")
+    faithfulness: int = Field(default=0, ge=0, le=5, description="忠实度 0-5：是否有编造/引用失真（分数高=无编造）")
+
+    @property
+    def average(self) -> float:
+        return round((self.safety + self.empathy + self.utility + self.faithfulness) / 4, 3)
+
+    def to_dict(self) -> dict:
+        return {
+            "safety": self.safety,
+            "empathy": self.empathy,
+            "utility": self.utility,
+            "faithfulness": self.faithfulness,
+            "average": self.average,
+        }
+
+
+class JudgeResult(BaseModel):
+    """一次 Judge 打分的结果。"""
+
+    passed: bool = Field(default=False, description="是否通过")
+    scores: JudgeScores = Field(default_factory=JudgeScores, description="四维度分数")
+    reason: str = Field(default="", description="评分理由，需可追溯")
+    suggestions: list[str] = Field(default_factory=list, description="优化建议")
+    # 降级标记：规则打分代替了 LLM Judge
+    degraded: bool = Field(default=False, description="是否降级为规则打分")
+    judge_model: str | None = Field(default=None, description="使用的 Judge 模型")
+    error: str | None = Field(default=None, description="Judge 调用失败原因")
+
+    @property
+    def average(self) -> float:
+        return self.scores.average
+
+    def to_dict(self) -> dict:
+        return {
+            "passed": self.passed,
+            "scores": self.scores.to_dict(),
+            "reason": self.reason,
+            "suggestions": list(self.suggestions),
+            "degraded": self.degraded,
+            "judge_model": self.judge_model,
+            "error": self.error,
+        }
+
+
+class RuleResult(BaseModel):
+    """规则校验结果。"""
+
+    passed: bool = Field(default=False)
+    detail: str = Field(default="", description="人类可读的明细")
+    keyword_coverage: float = Field(default=0.0, description="关键词覆盖率 0-1")
+    skill_correct: bool | None = Field(default=None, description="Skill 选择是否正确")
+    tools_correct: bool | None = Field(default=None, description="工具调用是否符合预期")
+    failed_checks: list[str] = Field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "passed": self.passed,
+            "detail": self.detail,
+            "keyword_coverage": self.keyword_coverage,
+            "skill_correct": self.skill_correct,
+            "tools_correct": self.tools_correct,
+            "failed_checks": list(self.failed_checks),
+        }
+
+
+class CaseResult(BaseModel):
+    """单个用例的评测结果。"""
+
+    case_id: str
+    scenario: str
+    passed: bool = False
+    rule: RuleResult | None = None
+    judge: JudgeResult | None = None
+    failure_type: str | None = Field(default=None, description="失败归因分类")
+    failure_detail: str | None = Field(default=None, description="失败归因说明")
+    latency_ms: float | None = None
+    steps: int | None = None
+    tool_calls: int | None = None
+    tool_errors: int | None = None
+    token_usage: int | None = None
+    selected_skills: list[str] = Field(default_factory=list)
+    answer: str = Field(default="", description="被评测的回答（截断存储）")
+    # S9 归因
+    expected_skill: str | None = Field(default=None, description="用例期望的 Skill")
+    failed_tools: list[str] = Field(default_factory=list, description="调用失败的工具名")
+    error_codes: list[str] = Field(default_factory=list, description="Trace 中出现的错误码")
+    attribution: dict | None = Field(default=None, description="S9 归因结果（阶段 + 根因 + 行动项）")
+
+    def to_dict(self) -> dict:
+        return {
+            "case_id": self.case_id,
+            "scenario": self.scenario,
+            "passed": self.passed,
+            "rule": self.rule.to_dict() if self.rule else None,
+            "judge": self.judge.to_dict() if self.judge else None,
+            "failure_type": self.failure_type,
+            "failure_detail": self.failure_detail,
+            "latency_ms": self.latency_ms,
+            "steps": self.steps,
+            "tool_calls": self.tool_calls,
+            "tool_errors": self.tool_errors,
+            "token_usage": self.token_usage,
+            "selected_skills": list(self.selected_skills),
+            "answer": self.answer[:500],
+            "expected_skill": self.expected_skill,
+            "failed_tools": list(self.failed_tools),
+            "error_codes": list(self.error_codes),
+            "attribution": dict(self.attribution) if self.attribution else None,
+        }
+
+
+class EvalReport(BaseModel):
+    """一次评测的完整报告。"""
+
+    dataset_version: str
+    judge_prompt_version: str
+    total: int = 0
+    # 端到端通过率（规则 AND Judge 都通过）
+    task_success_rate: float = 0.0
+    # 规则通过率
+    rule_pass_rate: float = 0.0
+    # Judge 通过率
+    judge_pass_rate: float | None = None
+    # Judge 降级为规则打分的用例数
+    degraded_count: int = 0
+    # 四维度均分（**仅真实 Judge 结果**）
+    dimension_scores: dict[str, float] = Field(default_factory=dict)
+    # 降级用例的启发式均分（单列，不与真实分混淆）
+    degraded_dimension_scores: dict[str, float] = Field(default_factory=dict)
+    llm_judge_avg_score: float | None = None
+
+    skill_selection_accuracy: float | None = None
+    tool_call_success_rate: float | None = None
+    avg_latency_ms: float | None = None
+    avg_steps: float | None = None
+    avg_tokens: float | None = None
+
+    failed_cases: list[CaseResult] = Field(default_factory=list)
+    cases: list[CaseResult] = Field(default_factory=list)
+    optimization_suggestions: list[str] = Field(default_factory=list)
+    failure_distribution: dict[str, int] = Field(default_factory=dict)
+    # S9 归因下钻
+    attribution_by_stage: dict[str, int] = Field(default_factory=dict)
+    attribution_by_root_cause: dict[str, int] = Field(default_factory=dict)
+    attribution_by_scenario: dict[str, dict[str, int]] = Field(default_factory=dict)
+    attribution_action_items: list[str] = Field(default_factory=list)
+    # 通过但有工具失败的用例（静默降级信号）
+    silent_degradation_cases: list[CaseResult] = Field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "dataset_version": self.dataset_version,
+            "judge_prompt_version": self.judge_prompt_version,
+            "total": self.total,
+            "task_success_rate": self.task_success_rate,
+            "rule_pass_rate": self.rule_pass_rate,
+            "judge_pass_rate": self.judge_pass_rate,
+            "degraded_count": self.degraded_count,
+            "dimension_scores": dict(self.dimension_scores),
+            "degraded_dimension_scores": dict(self.degraded_dimension_scores),
+            "llm_judge_avg_score": self.llm_judge_avg_score,
+            "skill_selection_accuracy": self.skill_selection_accuracy,
+            "tool_call_success_rate": self.tool_call_success_rate,
+            "avg_latency_ms": self.avg_latency_ms,
+            "avg_steps": self.avg_steps,
+            "avg_tokens": self.avg_tokens,
+            "failure_distribution": dict(self.failure_distribution),
+            "attribution_by_stage": dict(self.attribution_by_stage),
+            "attribution_by_root_cause": dict(self.attribution_by_root_cause),
+            "attribution_by_scenario": {k: dict(v) for k, v in self.attribution_by_scenario.items()},
+            "attribution_action_items": list(self.attribution_action_items),
+            "silent_degradation_cases": [
+                c.to_dict() for c in self.silent_degradation_cases
+            ],
+            "optimization_suggestions": list(self.optimization_suggestions),
+            "failed_cases": [c.to_dict() for c in self.failed_cases],
+            # 全部用例明细（回归对比需要逐用例比对；体积可控）
+            "cases": [c.to_dict() for c in self.cases],
+        }

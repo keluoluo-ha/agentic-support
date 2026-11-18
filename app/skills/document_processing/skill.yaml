@@ -1,0 +1,25 @@
+name: document_processing
+description: 文件与文档处理，生成 PDF、读写本地文件、下载资源
+version: 1.0.0
+keywords:
+  - 文件
+  - 文档
+  - pdf
+  - 报告
+  - 生成
+  - 导出
+  - 下载
+  - 保存
+  - 目录
+  - 附件
+scenarios:
+  - file
+  - document
+  - task
+tools:
+  - file_operation
+  - pdf_generate
+  - resource_download
+  - terminal
+priority: 50
+enabled: true

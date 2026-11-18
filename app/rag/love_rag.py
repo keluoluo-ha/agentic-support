@@ -7,6 +7,7 @@
 
 建索引：python -m app.rag.love_rag
 """
+import logging
 import re
 from pathlib import Path
 
@@ -15,6 +16,8 @@ from langchain_postgres import PGVector
 
 from app.config import PG_CONN_STR
 from app.rag.vector_store import DashScopeEmbedding
+
+logger = logging.getLogger(__name__)
 
 LOVE_DOC_DIR = Path(__file__).parent / "love_docs"
 LOVE_COLLECTION = "love_knowledge"
@@ -62,13 +65,29 @@ def get_love_vector_store() -> PGVector:
     )
 
 
-if __name__ == "__main__":
-    # 重建索引（会先删除旧集合）：python -m app.rag.love_rag
+def rebuild_love_index() -> int:
+    """重建 love_knowledge 集合（会先删除旧集合）。返回写入条数。"""
     store = PGVector(
         embeddings=DashScopeEmbedding(),
         connection=PG_CONN_STR,
         collection_name=LOVE_COLLECTION,
         pre_delete_collection=True,
     )
-    store.add_documents(load_love_documents())
-    print(f"全部小节已写入 PGVector 集合 {LOVE_COLLECTION}")
+    documents = load_love_documents()
+    if not documents:
+        print("[warn] 没有可写入的文档")
+        return 0
+    store.add_documents(documents)
+    print(f"全部小节已写入 PGVector 集合 {LOVE_COLLECTION}（{len(documents)} 条）")
+    return len(documents)
+
+
+if __name__ == "__main__":
+    # 重建索引（会先删除旧集合）：python -m app.rag.love_rag
+    try:
+        rebuild_love_index()
+    except Exception as exc:
+        # Embedding 欠费时 DashScopeEmbedding 现在会抛可读错误（不再是无意义的
+        # TypeError: 'NoneType' object is not subscriptable）
+        logger.exception("rebuild love index failed")
+        raise SystemExit(f"建索引失败：{exc}") from exc

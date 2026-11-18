@@ -164,14 +164,48 @@ class Message(BaseModel):
         """Create ToolCallsMessage from raw tool calls.
 
         Args:
-            tool_calls: Raw tool calls from LLM
+            tool_calls: Raw tool calls from LLM. 支持三种形态：
+                1. OpenAI SDK 对象（call.id / call.function.name / call.function.arguments）
+                2. 已是 dict（{"id":..., "function": {"name":..., "arguments":...}}）
+                3. 本项目 ToolCall 模型
             content: Optional message content
             base64_image: Optional base64 encoded image
         """
-        formatted_calls = [
-            {"id": call.id, "function": call.function.model_dump(), "type": "function"}
-            for call in tool_calls
-        ]
+        formatted_calls = []
+        for call in tool_calls:
+            if isinstance(call, dict):
+                function = call.get("function") or {}
+                if not isinstance(function, dict):
+                    function = function.model_dump()
+                formatted_calls.append({
+                    "id": call.get("id", ""),
+                    "function": {
+                        "name": function.get("name", ""),
+                        "arguments": function.get("arguments", "{}"),
+                    },
+                    "type": "function",
+                })
+                continue
+            function = getattr(call, "function", None)
+            if function is None:
+                continue
+            if isinstance(function, dict):
+                function_payload = dict(function)
+            elif hasattr(function, "model_dump"):
+                function_payload = function.model_dump()
+            else:  # 其它鸭子类型对象
+                function_payload = {
+                    "name": getattr(function, "name", ""),
+                    "arguments": getattr(function, "arguments", "{}"),
+                }
+            formatted_calls.append({
+                "id": getattr(call, "id", ""),
+                "function": {
+                    "name": function_payload.get("name", ""),
+                    "arguments": function_payload.get("arguments", "{}"),
+                },
+                "type": "function",
+            })
         return cls(
             role=Role.ASSISTANT,
             content=content,

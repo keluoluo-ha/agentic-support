@@ -1,0 +1,304 @@
+"""第六阶段测试：记忆体系（短期 token 预算 + 长期记忆 + 画像注入）。
+
+覆盖任务书第五阶段：
+- 5.1 短期记忆 token 预算
+- 5.2 长期记忆（情景 + 语义，数据库独立建表）
+- 5.3 情感画像注入
+"""
+from __future__ import annotations
+
+import pytest
+
+from app.memory.long_term import LongTermMemoryStore, RecalledMemory
+from app.memory.manager import MemoryContext, MemoryManager
+from app.memory.models import MemoryFact, MemoryLongTerm
+from app.memory.short_term import BudgetedMemory
+from app.memory.token_budget import (
+    TokenBudget,
+    estimate_message_tokens,
+    estimate_messages_tokens,
+    estimate_tokens,
+    trim_messages,
+)
+from app.schema import Function, Message, ToolCall
+
+
+# ---------------------------------------------------------------------------
+# token 估算
+# ---------------------------------------------------------------------------
+
+def test_estimate_tokens_empty():
+    assert estimate_tokens("") == 0
+    assert estimate_tokens(None) == 0
+
+
+def test_estimate_tokens_chinese():
+    # 中文约 1 字 1 token
+    assert estimate_tokens("我最近很焦虑") >= 5
+
+
+def test_estimate_tokens_english():
+    assert estimate_tokens("hello world") >= 1
+
+
+def test_estimate_tokens_monotonic():
+    short = estimate_tokens("短")
+    long = estimate_tokens("这是一段明显更长的中文文本用来对比")
+    assert long > short
+
+
+def test_estimate_message_tokens_counts_tool_calls():
+    plain = Message.assistant_message("hi")
+    with_tools = Message.from_tool_calls(
+        [ToolCall(id="1", function=Function(name="web_search", arguments='{"query":"x"}'))],
+        "hi",
+    )
+    assert estimate_message_tokens(with_tools) > estimate_message_tokens(plain)
+
+
+def test_estimate_messages_tokens():
+    messages = [Message.user_message("你好"), Message.assistant_message("你好呀")]
+    assert estimate_messages_tokens(messages) > 0
+
+
+# ---------------------------------------------------------------------------
+# 裁剪
+# ---------------------------------------------------------------------------
+
+def test_trim_keeps_everything_when_within_budget():
+    messages = [Message.user_message("你好"), Message.assistant_message("你好呀")]
+    budget = TokenBudget(max_tokens=10000)
+    kept = trim_messages(messages, budget)
+    assert len(kept) == 2
+    assert budget.dropped_messages == 0
+
+
+def test_trim_drops_old_messages_when_over_budget():
+    messages = [Message.user_message(f"第{i}条消息" * 20) for i in range(50)]
+    budget = TokenBudget(max_tokens=200, keep_first_turns=1, keep_recent_messages=3)
+    kept = trim_messages(messages, budget)
+    assert len(kept) < len(messages)
+    assert budget.dropped_messages > 0
+
+
+def test_trim_keeps_system_messages():
+    """system 消息永不丢（角色提示 + Skill 指令）。"""
+    messages = [Message.system_message("你是助手")] + [
+        Message.user_message(f"第{i}条" * 30) for i in range(30)
+    ]
+    budget = TokenBudget(max_tokens=150, keep_first_turns=1, keep_recent_messages=2)
+    kept = trim_messages(messages, budget)
+    assert any(m.role == "system" for m in kept)
+    assert kept[0].role == "system"
+
+
+def test_trim_keeps_first_user_message():
+    """首轮 user 消息保留（用户最初的核心诉求）。"""
+    messages = [Message.user_message("我很难过" * 20)]
+    messages += [Message.user_message(f"后续第{i}条" * 30) for i in range(30)]
+    budget = TokenBudget(max_tokens=150, keep_first_turns=1, keep_recent_messages=2)
+    kept = trim_messages(messages, budget)
+    assert any("我很难过" in (m.content or "") for m in kept)
+
+
+def test_trim_keeps_recent_messages():
+    messages = [Message.user_message(f"第{i}条" * 30) for i in range(30)]
+    budget = TokenBudget(max_tokens=200, keep_recent_messages=3)
+    kept = trim_messages(messages, budget)
+    assert any("第29条" in (m.content or "") for m in kept)
+
+
+def test_trim_preserves_tool_call_pairing():
+    """tool_call 与其 tool_result 必须成对保留（否则模型 API 报 400）。"""
+    call = ToolCall(id="call-1", function=Function(name="web_search", arguments="{}"))
+    messages = [Message.user_message("搜一下" * 10)]
+    for i in range(20):
+        messages.append(Message.from_tool_calls([call], ""))
+        messages.append(Message.tool_message("结果" * 30, "web_search", "call-1"))
+        messages.append(Message.assistant_message("好的" * 20))
+    budget = TokenBudget(max_tokens=200, keep_recent_messages=4)
+    kept = trim_messages(messages, budget)
+
+    kept_call_ids = {c.id for m in kept if m.tool_calls for c in m.tool_calls}
+    kept_result_ids = {m.tool_call_id for m in kept if m.role == "tool" and m.tool_call_id}
+    # 每个保留的 tool_call 都有对应的 tool 结果
+    assert kept_call_ids.issubset(kept_result_ids)
+
+
+def test_trim_does_not_mutate_input():
+    messages = [Message.user_message(f"第{i}条" * 30) for i in range(30)]
+    original = list(messages)
+    trim_messages(messages, TokenBudget(max_tokens=100))
+    assert messages == original
+
+
+def test_trim_empty_list():
+    assert trim_messages([], TokenBudget(max_tokens=100)) == []
+
+
+# ---------------------------------------------------------------------------
+# BudgetedMemory
+# ---------------------------------------------------------------------------
+
+def test_budgeted_memory_interface_compatible():
+    memory = BudgetedMemory(max_tokens=1000)
+    memory.add_message(Message.user_message("你好"))
+    assert len(memory.messages) == 1
+    assert memory.messages[0].content == "你好"
+    assert memory.get_recent_messages(1)[0].content == "你好"
+
+
+def test_budgeted_memory_trimmed_messages():
+    memory = BudgetedMemory(max_tokens=120, keep_recent_messages=2)
+    for i in range(40):
+        memory.add_message(Message.user_message(f"第{i}条消息" * 20))
+    trimmed = memory.trimmed_messages()
+    assert len(trimmed) < len(memory.messages)
+    assert estimate_messages_tokens(trimmed) <= 200  # 估算有误差，留余量
+
+
+def test_budgeted_memory_usage():
+    memory = BudgetedMemory(max_tokens=1000)
+    memory.add_message(Message.user_message("你好"))
+    usage = memory.usage()
+    assert usage["kept_messages"] == 1
+    assert usage["max_tokens"] == 1000
+
+
+def test_budgeted_memory_current_tokens():
+    memory = BudgetedMemory()
+    memory.add_message(Message.user_message("测试内容"))
+    assert memory.current_tokens() > 0
+
+
+# ---------------------------------------------------------------------------
+# 长期记忆：渲染（不依赖 DB）
+# ---------------------------------------------------------------------------
+
+def _recalled_with_profile() -> RecalledMemory:
+    return RecalledMemory(
+        summaries=[{
+            "conversation_id": "c1",
+            "summary": "用户与异地女友争吵后寻求建议",
+            "key_points": ["异地", "沟通不足"],
+            "topics": ["异地恋"],
+            "emotion_tags": ["焦虑"],
+            "importance": 4,
+            "created_at": "2026-11-01T10:00:00",
+        }],
+        facts=[{
+            "key": "occupation",
+            "value": "研究生",
+            "category": "profile",
+            "description": "用户是研究生在读",
+            "confidence": 80,
+        }],
+        profile={
+            "emotion_score": 35,
+            "emotion_tags": ["焦虑", "孤独"],
+            "problem_topics": ["异地恋", "沟通"],
+            "emotion_trend": "IMPROVING",
+            "trend_summary": "情绪较上月有所好转",
+            "pressure_level": "HIGH",
+            "risk_level": "LOW",
+            "consultation_count": 5,
+        },
+    )
+
+
+def test_render_context_includes_profile():
+    text = LongTermMemoryStore.render_context(_recalled_with_profile())
+    assert "用户画像" in text
+    assert "35/100" in text
+    assert "焦虑" in text
+    assert "压力水平" in text
+
+
+def test_render_context_includes_facts_and_summaries():
+    text = LongTermMemoryStore.render_context(_recalled_with_profile())
+    assert "已知事实" in text
+    assert "用户是研究生在读" in text
+    assert "历史对话要点" in text
+    assert "异地女友" in text
+
+
+def test_render_context_empty():
+    assert LongTermMemoryStore.render_context(RecalledMemory()) == ""
+
+
+def test_render_context_respects_max_chars():
+    recalled = _recalled_with_profile()
+    recalled.summaries = [{
+        "summary": "很长的摘要" * 100,
+        "key_points": [],
+        "topics": [],
+        "emotion_tags": [],
+        "importance": 3,
+        "created_at": None,
+    }]
+    text = LongTermMemoryStore.render_context(recalled, max_chars=300)
+    assert len(text) <= 320
+
+
+def test_render_context_keeps_profile_when_truncating():
+    """超预算时优先保住画像（画像 always 注入，且最重要）。"""
+    recalled = _recalled_with_profile()
+    recalled.summaries = [{
+        "summary": "很长的摘要" * 100,
+        "key_points": [],
+        "topics": [],
+        "emotion_tags": [],
+        "importance": 3,
+        "created_at": None,
+    }]
+    text = LongTermMemoryStore.render_context(recalled, max_chars=300)
+    assert "用户画像" in text
+
+
+# ---------------------------------------------------------------------------
+# MemoryManager（DB 不可用时降级）
+# ---------------------------------------------------------------------------
+
+class BrokenStore(LongTermMemoryStore):
+    def recall(self, *args, **kwargs):
+        raise RuntimeError("DB 不可用")
+
+    def save_summary(self, *args, **kwargs):
+        raise RuntimeError("DB 不可用")
+
+    def upsert_fact(self, *args, **kwargs):
+        raise RuntimeError("DB 不可用")
+
+
+def test_manager_degrades_when_db_broken():
+    manager = MemoryManager(long_term=BrokenStore())
+    context = manager.build_context("user-1")
+    assert context.is_empty
+    assert context.degraded
+
+
+def test_manager_no_user_returns_empty():
+    manager = MemoryManager()
+    context = manager.build_context(None)
+    assert context.is_empty
+
+
+def test_manager_persist_without_user_is_noop():
+    manager = MemoryManager(long_term=BrokenStore())
+    manager.persist_session(None, "c1", summary="x")  # 不应抛异常
+
+
+def test_manager_model_messages_uses_budget():
+    memory = BudgetedMemory(max_tokens=100, keep_recent_messages=2)
+    manager = MemoryManager(short_term=memory)
+    for i in range(30):
+        manager.add_message(Message.user_message(f"第{i}条" * 20))
+    messages = manager.model_messages()
+    assert len(messages) < 30
+
+
+def test_manager_memory_usage():
+    manager = MemoryManager()
+    manager.add_message(Message.user_message("你好"))
+    usage = manager.memory_usage()
+    assert usage["max_tokens"] > 0

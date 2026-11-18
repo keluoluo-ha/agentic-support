@@ -1,9 +1,15 @@
+"""PDF 生成工具：把咨询报告渲染成 PDF。
+
+第五阶段安全加固（8.3）：
+- 输出目录从项目根的 `pdf_reports/` 收紧到 `<项目根>/workspace/pdf_reports`；
+- 文件名必须是简单文件名且以 .pdf 结尾（原实现已有，保留）；
+- 复用 FileOperationTool 的敏感文件判定思路：拒绝把 PDF 写进敏感目录名。
+"""
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.config import PDF_SAVE_DIR
 from app.tools.base_tool import BaseTool
 
 
@@ -13,6 +19,10 @@ class PDFGenerationInput(BaseModel):
     filename: str = Field(default="love_report.pdf", description="输出文件名")
 
 
+def _project_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
 class PDFGenerationTool(BaseTool):
     name: str = "pdf_generate"
     description: str = "生成恋爱咨询报告 PDF 并返回文件路径"
@@ -20,8 +30,11 @@ class PDFGenerationTool(BaseTool):
     output_dir: Path = Path(".")
 
     def __init__(self, output_dir: str | Path | None = None, **kwargs):
-        # 传了 output_dir 就用它；None/空字符串则用全局常量 PDF_SAVE_DIR
-        super().__init__(output_dir=Path(output_dir or PDF_SAVE_DIR).resolve(), **kwargs)
+        if output_dir is None:
+            resolved = (_project_root() / "workspace" / "pdf_reports").resolve()
+        else:
+            resolved = Path(output_dir).resolve()
+        super().__init__(output_dir=resolved, **kwargs)
 
     def _run(self, title: str, content: str, filename: str = "love_report.pdf") -> str:
         from reportlab.lib.pagesizes import A4

@@ -1,0 +1,33 @@
+name: daily_consultation
+description: 日常事务咨询，处理产品使用、账号、订单、退换货、资费等问题
+version: 1.0.0
+keywords:
+  - 账号
+  - 密码
+  - 登录
+  - 订单
+  - 退款
+  - 退货
+  - 换货
+  - 发票
+  - 套餐
+  - 资费
+  - 价格
+  - 续费
+  - 升级
+  - 注册
+  - 注销
+  - 客服
+  - 功能
+  - 怎么用
+  - 怎么设置
+scenarios:
+  - daily
+  - product
+  - service
+tools:
+  - knowledge_base
+  - web_search
+priority: 60
+knowledge_collection: rag_knowledge
+enabled: true

@@ -40,6 +40,30 @@
     "minKeywordMatches": 1
   },
   {
+    "id": "A-06",
+    "question": "结婚后容易围着家里转，自己想做的事一直搁着，怎么破？",
+    "status": "已婚",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["个人成长目标", "碎片化时间", "伴侣商量争取其支持"],
+    "minKeywordMatches": 2
+  },
+  {
+    "id": "A-07",
+    "question": "想给对象一个有点意外的惊喜，但不知道从哪下手？",
+    "status": "恋爱",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["浪漫惊喜", "限量版书籍", "手写情书"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-08",
+    "question": "完全不知道怎么打扮自己，想提升一下形象",
+    "status": "单身",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["外在形象", "兴趣爱好", "参加社交活动"],
+    "minKeywordMatches": 2
+  },
+  {
     "id": "B-01",
     "question": "在网上认识新人，资料、聊天和隐私分别要注意什么？",
     "status": "单身",
@@ -60,7 +84,7 @@
     "question": "争执之后不想越吵越凶，沟通时有哪些具体做法？",
     "status": "恋爱",
     "topic": "B-多关键词",
-    "goldKeywords": ["冷静情绪", "我觉得", "沟通方式"],
+    "goldKeywords": ["冷静情绪", "我觉得", "真诚倾听"],
     "minKeywordMatches": 2
   },
   {
@@ -80,11 +104,35 @@
     "minKeywordMatches": 2
   },
   {
+    "id": "B-06",
+    "question": "想找个人聊聊，但不知道在哪种场合搭话比较自然？",
+    "status": "单身",
+    "topic": "B-多关键词",
+    "goldKeywords": ["社交场合", "主动寻找话题", "交换联系方式"],
+    "minKeywordMatches": 2
+  },
+  {
+    "id": "B-07",
+    "question": "婚后想两个人有点仪式感，日常怎么安排？",
+    "status": "已婚",
+    "topic": "B-多关键词",
+    "goldKeywords": ["二人世界", "身体亲密接触", "每周一次"],
+    "minKeywordMatches": 2
+  },
+  {
+    "id": "B-08",
+    "question": "两个人都上班，怎么分工才不吵架？",
+    "status": "已婚",
+    "topic": "B-多关键词",
+    "goldKeywords": ["家务分工", "各自擅长", "日程表"],
+    "minKeywordMatches": 2
+  },
+  {
     "id": "C-01",
     "question": "怎么脱单？",
     "status": "单身",
     "topic": "C-短query",
-    "goldKeywords": ["线上交友", "脱单"],
+    "goldKeywords": ["线上交友", "个人资料", "脱单"],
     "minKeywordMatches": 1
   },
   {
@@ -117,6 +165,30 @@
     "status": "已婚",
     "topic": "C-短query",
     "goldKeywords": ["家庭预算", "理财规划"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "C-06",
+    "question": "想跳槽",
+    "status": "单身",
+    "topic": "C-短query",
+    "goldKeywords": ["个人成长目标", "学习新技能"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "C-07",
+    "question": "怎么约会",
+    "status": "恋爱",
+    "topic": "C-短query",
+    "goldKeywords": ["特别约会", "主题派对"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "C-08",
+    "question": "怎么提升自己",
+    "status": "单身",
+    "topic": "C-短query",
+    "goldKeywords": ["提升自身魅力", "外在形象"],
     "minKeywordMatches": 1
   },
   {
@@ -160,6 +232,22 @@
     "minKeywordMatches": 2
   },
   {
+    "id": "D-06",
+    "question": "婚前婚后消费习惯差很多，怎么统一？",
+    "status": "已婚",
+    "topic": "D-HardNegative",
+    "goldKeywords": ["消费观念", "开诚布公", "大额消费共同商议"],
+    "minKeywordMatches": 2
+  },
+  {
+    "id": "D-07",
+    "question": "想要自己的空间，但怕对方觉得自己不在乎？",
+    "status": "恋爱",
+    "topic": "D-HardNegative",
+    "goldKeywords": ["独立兴趣爱好", "个人目标", "过度依赖"],
+    "minKeywordMatches": 1
+  },
+  {
     "id": "E-01",
     "question": "网上认识了人，聊天咋聊比较稳？",
     "status": "单身",
@@ -197,6 +285,30 @@
     "status": "已婚",
     "topic": "E-口语噪声",
     "goldKeywords": ["陪伴家人", "家务分工", "日程表"],
+    "minKeywordMatches": 2
+  },
+  {
+    "id": "E-06",
+    "question": "一吵架就冷战，几天不说话，救救我",
+    "status": "恋爱",
+    "topic": "E-口语噪声",
+    "goldKeywords": ["冷静情绪", "真诚倾听", "共同寻找争吵根源"],
+    "minKeywordMatches": 2
+  },
+  {
+    "id": "E-07",
+    "question": "被家里亲戚问工资多少，有点尴尬，怎么回",
+    "status": "已婚",
+    "topic": "E-口语噪声",
+    "goldKeywords": ["伴侣家人", "倾听伴侣家人想法", "温和语气"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "E-08",
+    "question": "都快30了还没对象，是不是没救了",
+    "status": "单身",
+    "topic": "E-口语噪声",
+    "goldKeywords": ["焦虑情绪", "丰富自己的生活", "心理成长课程"],
     "minKeywordMatches": 2
   }
 ]

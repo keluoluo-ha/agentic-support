@@ -33,3 +33,8 @@ Thumbs.db
 
 # ========== WorkBuddy 宸ヤ綔鐩綍 ==========
 .workbuddy/
+
+# ========== Agent 工作目录（文件类工具唯一可写范围） ==========
+workspace/*
+!workspace/README.md
+

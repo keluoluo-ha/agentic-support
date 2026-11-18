@@ -22,17 +22,27 @@ class DashScopeEmbedding(Embeddings):
 
    def embed_documents(self, texts: List[str]) -> List[List[float]]:
        all_embeddings = []
-    # 每批最多10条，符合DashScope限制
+       # 每批最多10条，符合DashScope限制
        batch_size = 10
        #初始向量化
        for i in range(0, len(texts), batch_size):
-        batch_texts = texts[i:i+batch_size]
-        resp = dashscope.TextEmbedding.call(
+         batch_texts = texts[i:i+batch_size]
+         resp = dashscope.TextEmbedding.call(
             model=self.model_name,
             input=batch_texts,
-        )
-        batch_embeds = [item["embedding"] for item in resp.output["embeddings"]]
-        all_embeddings.extend(batch_embeds)
+         )
+         # 欠费/参数错误时 dashscope 返回 status_code != 200 且 output 为 None，
+         # 直接 resp.output["embeddings"] 会抛
+         # "TypeError: 'NoneType' object is not subscriptable" —— 错误信息完全误导
+         # （看起来像代码 bug，实际是账号欠费或参数问题）。这里显式检查并抛可读错误。
+         if getattr(resp, "status_code", 200) != 200 or resp.output is None:
+            raise RuntimeError(
+                f"DashScope Embedding 调用失败: status={getattr(resp, 'status_code', None)} "
+                f"code={getattr(resp, 'code', None)} "
+                f"message={getattr(resp, 'message', None)}"
+            )
+         batch_embeds = [item["embedding"] for item in resp.output["embeddings"]]
+         all_embeddings.extend(batch_embeds)
        return all_embeddings
    
 
