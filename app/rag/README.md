@@ -1,6 +1,10 @@
 # RAG 统一检索层
 
 > 第七阶段（任务书第七阶段）交付物。位置：`app/rag/retriever.py`
+>
+> **2026-12 客服化改造**：`love_knowledge`（恋爱知识库）已删除；
+> `status`（单身/恋爱/已婚）过滤改为 `category`（售后政策/产品说明/产品常见问题）；
+> 评测集由恋爱场景改为客服场景。
 
 ## 交付内容
 
@@ -10,7 +14,7 @@
 | 7.2 相似度阈值（自适应） | ✅ |
 | 7.3 去重 | ✅ |
 | 7.4 引用标注 | ✅ |
-| 7.5 评测集扩充到 30~50 条 | ✅（39 条） |
+| 7.5 评测集扩充到 30~50 条 | ✅（35 条客服用例） |
 
 ## 一、为什么要统一
 
@@ -23,8 +27,8 @@
 | `app/rag/love_rag.py` | 只建索引，不检索 | — | — | — | — |
 
 **最致命的问题**：生产链路（`RAGSearchTool`）的检索质量**低于**离线评测测的那套
-—— 评测结论对生产链路**不成立**。而且 `relationship_advice` Skill 明确要求
-"标注来源"，检索结果却根本没有来源标记。
+—— 评测结论对生产链路**不成立**。而且 Skill 明确要求"标注来源"，
+检索结果却根本没有来源标记。
 
 现在三者收敛成一个入口 `UnifiedRetriever`，**评测链路直接跑生产代码**。
 
@@ -33,8 +37,8 @@
 ```
 query
   │
-  ├─① 多集合检索      love_knowledge + rag_knowledge（各取 top_k 条）
-  │                   status 过滤下推到 PostgreSQL 端（JSONB 过滤）
+  ├─① 多集合检索      rag_knowledge + product_knowledge（各取 top_k 条）
+  │                   category 过滤下推到 PostgreSQL 端（JSONB 过滤）
   │
   ├─② 自适应阈值      严格档 0.30 → 无命中则放宽到 0.15
   │                   再无 → 只保留 ≥ 0.05 的（去掉纯噪声）
@@ -45,6 +49,16 @@ query
   │
   └─RetrievalResult
 ```
+
+### ① 知识集合
+
+| 集合 | 内容 | 标签 |
+|---|---|---|
+| `rag_knowledge` | 客服知识库：售后政策 / 产品说明 / 产品常见问题 | 客服知识库 |
+| `product_knowledge` | 商品知识库：商品规格、价格、对比 | 商品知识库 |
+
+> **2026-12 改造**：`love_knowledge`（恋爱知识库）及其索引脚本 `love_rag.py` 已删除。
+> 迁移脚本会清理对应的向量集合。
 
 ### ② 自适应阈值
 
@@ -77,10 +91,10 @@ query
 ### ④ 引用标注
 
 ```
-[1] 来源：恋爱知识库 / 恋爱常见问题和回答 - 恋爱篇.md / 第3节
-先冷静情绪，可暂时离开现场或做几次深呼吸。之后真诚倾听对方诉求……
+[1] 来源：客服知识库 / 售后政策.md / 第3节
+商品签收后 7 天内可申请无理由退款，需保持商品完好且配件齐全。
 
-[2] 来源：产品知识库 / 产品FAQ.md / 第2节
+[2] 来源：商品知识库 / 产品FAQ.md / 第2节
 标准版 99 元/月，含无限次咨询。
 ```
 
@@ -96,46 +110,56 @@ query
 [知识库未检索到相关内容] 查询：xxx。请直接基于你的理解回答，并说明这是通用建议而非知识库内容。
 ```
 
-## 三、可测试性
+## 三、分类过滤：`category` 取代 `status`
+
+`RAGSearchTool` 的过滤参数：
+
+| 参数 | 取值 | 说明 |
+|---|---|---|
+| `category` | `售后政策` / `产品说明` / `产品常见问题` | 可选，留空表示不限 |
+
+> **2026-12 改造**：原 `status`（单身/恋爱/已婚）是恋爱场景的产物，
+> 已改为 `category`（客服场景的文档分类）。
+
+## 四、可测试性
 
 `UnifiedRetriever` 的 `stores` 参数接受任何实现
 `similarity_search_with_score(query, k, filter)` 的对象 ——
 所以**可以用假向量库离线测试，零真实调用、零数据库依赖**。
 
 ```python
-retriever = UnifiedRetriever(stores={"love_knowledge": FakeVectorStore([...])})
+retriever = UnifiedRetriever(stores={"rag_knowledge": FakeVectorStore([...])})
 ```
 
 生产环境不传 `stores`，会懒加载默认的两个集合。
 
-## 四、评测集扩充（25 → 39 条）
+## 五、评测集扩充（客服场景 35 条）
 
-| 题型 | 原 | 现 | 说明 |
-|---|---|---|---|
-| A-语义模糊 | 5 | 8 | 无明确关键词，靠语义匹配 |
-| B-多关键词 | 5 | 8 | 需要命中多个关键词 |
-| C-短query | 5 | 8 | 极短 query（"家务谁做"、"钱怎么管"） |
-| D-HardNegative | 5 | 7 | 语义相近但状态/主题不同 |
-| E-口语噪声 | 5 | 8 | 口语化、含网络用语、含 emoji 倾向 |
+`app/rag/customer_eval.py` + `app/rag/customer_eval_dataset.json`
+直接调 `UnifiedRetriever`：
 
-| 状态分布 | 原 | 现 |
+| 题型 | 条数 | 说明 |
 |---|---|---|
-| 单身 | 7 | 12 |
-| 恋爱 | 10 | 14 |
-| 已婚 | 8 | 13 |
+| A-语义模糊 | 8 | 无明确关键词，靠语义匹配 |
+| B-多关键词 | 8 | 需要命中多个关键词 |
+| C-短query | 8 | 极短 query（"怎么退款"、"发票"） |
+| D-HardNegative | 6 | 语义相近但不属于客服范畴的请求 |
+| E-口语噪声 | 5 | 口语化、含网络用语 |
 
-新增用例的 goldKeywords 都对照 `app/rag/love_docs/` 的**实际文档内容**核对过，
+| 分类分布 | 条数 |
+|---|---|
+| 售后政策 | 12 |
+| 产品说明 | 12 |
+| 产品常见问题 | 11 |
+
+新增用例的 goldKeywords 都对照客服知识库文档的**实际内容**核对过，
 不是凭空写的。
-
-## 五、评测链路改造
-
-`app/rag/love_eval.py` 改为直接调 `UnifiedRetriever`：
 
 - 删掉自实现的 `StatusThresholdRetriever`（重复实现）；
 - 删掉 `MultiQueryRetriever`（LLM Query 扩展）—— 它需要真实 LLM 调用，
   而且与统一检索层的设计冲突；
 - 消融档位改为：`Baseline-0 纯向量` / `Baseline-1 +自适应阈值` /
-  `Baseline-2 +status过滤` / `Full +去重+引用`；
+  `Baseline-2 +category过滤` / `Full +去重+引用`；
 - 指标增加 `Recall@5` 和**阈值放宽率**（自适应阈值的健康度指标）。
 
 ## 六、顺带修复的 Bug
@@ -159,16 +183,11 @@ DashScope Embedding 调用失败: status=400 code=Arrearage message=Access denie
 
 ## 七、索引重建
 
-当前 `ai_agent_support` 库里的向量集合是空的（`vector` 扩展已装，但没有任何
-`langchain_*` 表）。需要重建：
-
 ```bash
-python -m app.rag.love_rag          # 重建 love_knowledge
-python -m app.rag.vector_store       # 重建 rag_knowledge（产品 FAQ）
+python -m app.rag.vector_store       # 重建 rag_knowledge / product_knowledge
 ```
 
-> ⚠️ 需要 DashScope Embedding 可用（当前账号欠费，调用会失败）。
-> `love_knowledge` 有 15 个问答小节（单身 5 / 恋爱 5 / 已婚 5）。
+> ⚠️ 需要 DashScope Embedding 可用。
 
 ## 八、测试
 
@@ -176,10 +195,10 @@ python -m app.rag.vector_store       # 重建 rag_knowledge（产品 FAQ）
 python -m pytest tests/test_rag_retriever.py tests/test_rag_eval.py -v
 ```
 
-| 文件 | 用例 | 覆盖 |
-|---|---|---|
-| `test_rag_retriever.py` | 27 | 阈值/去重/多集合/引用/工具接入（假向量库） |
-| `test_rag_eval.py` | 15 | 评测集质量约束 + 评测链路（假向量库） |
+| 文件 | 覆盖 |
+|---|---|
+| `test_rag_retriever.py` | 阈值/去重/多集合/引用/**category 过滤**/工具接入（假向量库） |
+| `test_rag_eval.py` | 客服评测集质量约束 + 评测链路（假向量库） |
 
 **全部离线，零真实调用。**
 
@@ -192,4 +211,5 @@ python -m pytest tests/test_rag_retriever.py tests/test_rag_eval.py -v
 | **去重用内容指纹而非 URL/id** | 同一内容常被切成多块；跨集合也会重复 |
 | **检索不到就明说** | Skill 明确要求"检索不到就说检索不到，不要拼凑" |
 | **不引入 RAG 框架**（LlamaIndex 等） | 需求是"阈值+去重+引用"三件事，一层封装足够；框架会绑死向量库与 Embedding 实现 |
-| **保留 Query 扩展的删除** | 它需要每次查询都调 LLM，成本高且账期不稳；当前 39 条评测集已能区分各档位 |
+| **保留 Query 扩展的删除** | 它需要每次查询都调 LLM，成本高且账期不稳；当前评测集已能区分各档位 |
+| **删除恋爱知识库而非并列保留** | 客服系统里出现恋爱内容本身就是事故；不是"用不上"，是"不能有" |

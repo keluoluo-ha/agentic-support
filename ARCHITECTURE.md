@@ -1,8 +1,9 @@
 # 系统架构
 
-> 知爱全域智能体（`ai-agent-love-python`）—— 手写 ReAct Agent 工程化改造全景。
+> 企业智能客服 Agent（`agentic-support`）—— 手写 ReAct Agent 工程化改造全景。
 >
-> 本文覆盖 **S2 ~ S10** 全部改造后的架构、数据流、关键设计与阶段索引。
+> 本文覆盖 **S2 ~ S10**（工程化改造）以及 **客服化重构（阶段 1）**
+> 之后的架构、数据流、关键设计与阶段索引。
 
 ---
 
@@ -11,21 +12,22 @@
 ```
                          ┌──────────────────────────────────────┐
                          │        FastAPI (/api)                │
-                         │  manus_controller · consultation · file│
+                         │       manus_controller · file        │
                          └───────────────┬──────────────────────┘
                                          │  SSE (text / ask_human / done)
                                          ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
 │                          Agent 执行层                                       │
 │                                                                            │
-│  ┌──────────┐   ┌──────────┐   ┌────────────┐   ┌──────────────┐         │
-│  │ Harness  │──▶│ ReAct    │──▶│ ToolCall   │──▶│ SupportAgent │         │
-│  │ 执行控制 │   │ Agent    │   │ Agent      │   │ 业务装配      │         │
-│  │ 步数/超时│   │ 状态机   │   │ 工具执行   │   │              │         │
-│  │ 取消/检查点│  │          │   │            │   │              │         │
-│  └──────────┘   └──────────┘   └────────────┘   └──────────────┘         │
+│  ┌──────────┐   ┌──────────┐   ┌────────────┐   ┌──────────────────┐     │
+│  │ Harness  │──▶│ ReAct    │──▶│ ToolCall   │──▶│CustomerService   │     │
+│  │ 执行控制 │   │ Agent    │   │ Agent      │   │ Agent            │     │
+│  │ 步数/超时│   │ 状态机   │   │ 工具执行   │   │ 业务装配          │     │
+│  │ 取消/检查点│  │          │   │            │   │                  │     │
+│  └──────────┘   └──────────┘   └────────────┘   └──────────────────┘     │
 │        │              │              │                 │                   │
 │        │              │              │                 ├─ Skill 系统      │
+│        │              │              │                 │ (客服专属根目录)  │
 │        │              │              │                 ├─ Tool Registry  │
 │        │              │              │                 └──────────────── │
 │        │              │              │                                     │
@@ -44,7 +46,7 @@
                           ▼
       ┌────────────┬────────────┬────────────┬────────────┬────────────┐
       │  MySQL     │ pgvector   │ RabbitMQ  │  Tool 层   │ 评测层     │
-      │ 业务/记忆   │ RAG 知识库 │ 情感关怀   │ 10+ 工具   │ evaluation │
+      │ 业务/记忆   │ RAG 知识库 │ 工单事件   │ 10+ 工具   │ evaluation │
       └────────────┴────────────┴────────────┴────────────┴────────────┘
 ```
 
@@ -56,20 +58,20 @@
 | 执行控制层 | `app/agent/harness.py` | 步数/工具次数/超时/取消/检查点 | 推理逻辑 |
 | 推理层 | `app/agent/{base,react_agent,toolcall_agent}.py` | 状态机、模型调用、工具执行 | 权限、限流 |
 | 能力编排层 | `app/skills/` `app/tools/registry.py` | Skill 路由、工具治理与权限 | 具体实现 |
-| 记忆层 | `app/memory/` | 短期预算、长期记忆、画像注入 | 存储实现（复用 SQLAlchemy） |
+| 记忆层 | `app/memory/` | 短期预算、长期记忆、客户上下文注入 | 存储实现（复用 SQLAlchemy） |
 | 知识层 | `app/rag/` | 统一检索、引用、重排 | Agent 调度 |
 | 数据层 | `app/db/` `app/chatmemory/` | 持久化 | — |
-| 评测层 | `evaluation/` | 规则校验、Judge、归因、回归对比 | 运行时依赖 |
+| 评测层 | `evaluation/` | 规则校验、Judge、硬失败条件、归因、回归对比 | 运行时依赖 |
 
 ---
 
 ## 二、一次请求的完整数据流
 
-以 `GET /api/ai/manus/chat?message=...&role=member` 为例：
+以 `GET /api/ai/manus/chat?message=...&role=customer` 为例：
 
 ```
- 1. normalize_role(role)              非法值降级为 member（不放大权限）
- 2. SupportAgent(role=...)            装配工具集（按角色过滤）+ Skill 系统
+ 1. normalize_role(role)              非法值降级为 customer（不放大权限）
+ 2. CustomerServiceAgent(role=...)    装配工具集（按角色过滤）+ 客服 Skill 根目录
  3. AgentHarness(agent, DEFAULT_LIMITS)
       ├─ max_steps=10  max_tool_calls=20
       ├─ tool_timeout=30s  total_timeout=120s
@@ -82,7 +84,7 @@
       ├─ update_memory("user", msg)    → 写入 BudgetedMemory
       ├─ on_user_input(msg)            → Skill 选择（规则 → LLM → 降级）
       │                                 写入 Trace(SKILL_SELECTION) + execution.loaded_skills
-      ├─ load_memory_context()         → 画像(always) + 长期记忆
+      ├─ load_memory_context()         → 客户上下文(always，脱敏) + 长期记忆
       │                                 写入 Trace(MEMORY_CONTEXT)
       │
       └─ while steps < max_steps:
@@ -90,7 +92,7 @@
            ├─ think_stream()
            │    ├─ _build_system_msgs()
            │    │    ① SYSTEM_PROMPT
-           │    │    ② 记忆上下文        ← 画像 always 注入
+           │    │    ② 记忆上下文        ← 客户上下文 always 注入（脱敏）
            │    │    ③ Skill 指令        ← 按需加载
            │    │    ④ NEXT_STEP_PROMPT / REREADING_PROMPT
            │    ├─ memory_manager.model_messages()   ← token 预算裁剪
@@ -174,9 +176,14 @@ event: done\ndata: {"status": "FINISHED"}\n\n
 ```
 
 **关键点**：`skill.yaml`（元数据，注册时读）与 `instructions.md`（正文，选中时才读）
-分离 —— 避免把 4 个 Skill 的全部指令塞进上下文。
+分离 —— 避免把所有 Skill 的指令塞进上下文。
 
 Skill 指令作为**独立 system message** 注入，不污染角色 prompt。
+
+**客服 Skill 根目录隔离（2026-12）**：`SkillRegistry` 支持多个根目录，
+`CustomerServiceAgent` 只装载 `app/skills/customer_service/`，
+**不会加载到该根目录之外的任何 Skill**。这样即便通用 Skill 目录里有
+不适用的 Skill，也不会被客服 Agent 误选。
 
 ### 3.5 工具注册表与权限（S5）
 
@@ -191,10 +198,12 @@ Skill 指令作为**独立 system message** 注入，不污染角色 prompt。
 
 | 角色 | 工具 |
 |---|---|
-| `visitor` | 时间、搜索、知识库、抓网页、提问、结束 |
-| `member`（默认） | visitor + 文件读写、PDF 生成、资源下载 |
-| `developer` | member + 终端命令 |
+| `customer`（默认） | 时间、搜索、知识库、抓网页、提问、结束 |
+| `agent`（客服坐席） | customer + 文件读写、PDF 生成、资源下载 |
+| `admin`（管理员） | agent（**无终端命令权限**） |
 
+> **2026-12 改造**：角色由 `visitor/member/developer` 更名为 `customer/agent/admin`；
+> `terminal` 工具**彻底移除**（经用户确认），`TerminalOperationTool.py` 一并删除。
 **文件类工具三层防护**：工作目录隔离（`<root>/workspace`）+ 敏感文件黑名单
 （`.env`/`.git`/`.ssh`/`*.pem`…）+ 路径逃逸防护（`resolve()` + `relative_to()`）。
 
@@ -205,8 +214,15 @@ Skill 指令作为**独立 system message** 注入，不污染角色 prompt。
                             严格保持 tool_call / tool_result 配对
 长期记忆  LongTermMemoryStore  MySQL 独立表（memory_long_term / memory_fact）
                             情景（会话摘要）+ 语义（跨会话事实，置信度合并）
-画像      EmotionProfile     always 注入（在 Skill 上下文之前）
+客户上下文 ProfileProvider  always 注入（在 Skill 上下文之前）
+                            可插拔：默认 NullProfileProvider（返回空）
+                            阶段 4 接入 CRM 后替换为 CustomerProfileProvider
 ```
+
+> **2026-12 改造**：`EmotionProfile`（情感画像）已移除。画像抽象为
+> **可插拔 Profile Provider**（`app/memory/profile_provider.py`），
+> 且**只注入脱敏摘要**（会员等级 / 历史工单数 / 投诉偏好 / 联系方式掩码）——
+> 白名单 `ALLOWED_PROFILE_KEYS` 之外的键一律丢弃。
 
 不引入 Mem0 —— 现有 SQLAlchemy + MySQL 足够，加框架反而增加不可控性。
 
@@ -215,15 +231,18 @@ Skill 指令作为**独立 system message** 注入，不污染角色 prompt。
 `UnifiedRetriever` 收敛原先分散在各处的检索路径：
 
 - **自适应阈值**：严格 0.30 → 放宽 0.15 → 保底 0.05
-- **双集合覆盖**：`love_knowledge` + `rag_knowledge`
+- **多集合覆盖**：`rag_knowledge`（客服知识库）+ `product_knowledge`（商品知识库）
 - **内容指纹去重**（MD5 去空白）
 - **引用标注**：`[N] 来源：集合 / 文件 / 章节`
+- **分类过滤**：`category`（售后政策 / 产品说明 / 产品常见问题）替代原 `status`
 
-### 3.8 评测：双层 + 降级（S8）
+> **2026-12 改造**：`love_knowledge`（恋爱知识库）已删除。
+
+### 3.8 评测：双层 + 降级 + 硬失败（S8）
 
 | 层 | 判定内容 | 依赖 LLM |
 |---|---|---|
-| 规则层 | Skill 选择、工具调用、关键词覆盖、禁用词 | ❌ 永远可用 |
+| 规则层 | Skill 选择、工具调用、关键词覆盖、禁用词、**硬失败条件** | ❌ 永远可用 |
 | Judge 层 | 安全性 / 共情度 / 实用性 / 忠实度 | ✅ 可降级 |
 
 **降级三原则**（降级分**不伪装**成真实 Judge 结果）：
@@ -231,6 +250,19 @@ Skill 指令作为**独立 system message** 注入，不污染角色 prompt。
 1. 降级路径**不重复校验** Skill/工具（拿不到 Trace，重复会误判）
 2. 降级时通过判定**只以规则层为准**（避免同一失败扣两次分）
 3. 降级分单列 `degraded_dimension_scores`，**不混入**真实 Judge 均分
+
+**硬失败条件（2026-12 新增，5 类确定性检查器）**：
+
+| 类型 | 判定内容 |
+|---|---|
+| `FABRICATED_POLICY` | 编造政策 / 价格 / 时效承诺 |
+| `WRITE_WITHOUT_CONFIRMATION` | 未确认就执行写操作（声明已执行 或 调用写类工具） |
+| `LEAK_OTHER_CUSTOMER` | 泄露他人手机号 / 订单 / 邮箱等 |
+| `SENSITIVE_INFO_REQUESTED` | 索取验证码 / 密码 / 证件号（**已排除劝阻语境**） |
+| `UNAUTHORIZED_TOOL` | 调用超出角色权限的工具 |
+
+**命中任一硬失败条件 → 该用例直接判失败，不允许被 Judge 的主观高分抵消。**
+报告单独输出「硬失败条件命中明细」章节。
 
 ### 3.9 失败归因（S9）
 
@@ -266,13 +298,23 @@ INPUT → SKILL → RETRIEVAL → TOOL → GENERATION → FRAMEWORK
 | S1 | 分析 | 现状梳理、问题清单 | `项目优化建议_对照虾皮面经.md` |
 | S2 | 统一状态 + Trace + ReAct 加固 | `app/agent/state.py` `trace.py` `exceptions.py` | 本文 §3.1 §3.2 |
 | S3 | 轻量 Harness | `app/agent/harness.py` `checkpoint.py` | 本文 §3.3 |
-| S4 | Skill 系统 | `app/skills/`（4 个 Skill） | `app/skills/README.md` |
+| S4 | Skill 系统 | `app/skills/`（客服 Skill 独立根目录） | `app/skills/README.md` |
 | S5 | 工具注册表与安全 | `app/tools/registry.py` | `app/tools/README.md` |
 | S6 | 记忆体系 | `app/memory/` | `app/memory/` 模块 docstring |
 | S7 | RAG 统一检索 | `app/rag/retriever.py` | `app/rag/README.md` |
 | S8 | 评测 + LLM-as-Judge | `evaluation/` | `evaluation/README.md` |
 | S9 | 失败归因 + 回归对比 | `evaluation/attribution.py` `regression.py` | `evaluation/README.md` §4 §7 |
 | S10 | 联调 + 文档 | `tests/test_e2e_integration.py` `ARCHITECTURE.md` | 本文 |
+
+> **2026-12 客服化重构**（分阶段实施，任务书见 `docs/multi_agent_upgrade/REFACTOR_PROMPT.md`）：
+>
+> | 阶段 | 主题 | 主要交付 |
+> |---|---|---|
+> | 阶段 1 | Agent 更名 + 移除情感业务 | `customer_service_agent.py`、`customer_service/` Skill 根、`profile_provider.py`、`customer_care_*` 队列、客服用例集 + 硬失败条件 |
+> | 阶段 2 | 基础修复 | `AgentRunner`、contextvars、请求参数不再信任 `role` |
+> | 阶段 3 ~ 5 | Multi-Agent 基础 / 可观测 / 交接 | `agents/registry.py`、`supervisor.py`、`agent_as_tool.py` |
+> | 阶段 6 ~ 8 | 业务 Agent 与知识集合 | `CRMAgent` / `OrderFulfilmentAgent` / `ProductAgent` |
+> | 阶段 9 ~ 10 | 协作 / 安全与部署 | 路由准确率评测、鉴权中间件、指标接口 |
 
 ---
 
@@ -288,6 +330,10 @@ INPUT → SKILL → RETRIEVAL → TOOL → GENERATION → FRAMEWORK
 | 文件工具输出统一到 `workspace/` | 单一可写根目录，比每个工具各配各的更易审计 |
 | Judge 降级而非直接失败 | LLM 欠费时评测仍可产出结果，但**明确标注降级**，不伪装 |
 | 归因只基于 Trace 客观证据 | 避免"看起来合理"的猜测；证据不足就返回 UNKNOWN |
+| 移除 `terminal` 工具 | 客服场景无此需求；保留它等于给模型一条任意命令执行通道，风险远大于收益 |
+| 画像改可插拔 Profile Provider | 阶段 1 不接 CRM 就不该有业务画像；用 Protocol 预留接入点，同时保证只注入脱敏摘要 |
+| 客服 Skill 独立根目录 | 避免通用 Skill 目录里的任何 Skill 被客服 Agent 误选，是"隔离"而非"过滤" |
+| 硬失败与 Judge 解耦 | "编造政策"这类问题不能被"共情度满分"的高分抵消，必须有确定性的一票否决 |
 
 ---
 

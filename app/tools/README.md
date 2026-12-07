@@ -1,6 +1,10 @@
 # 统一工具注册表与权限治理
 
 > 第五阶段（任务书第八阶段）交付物。位置：`app/tools/registry.py`、`app/tools/tool_collection.py`
+>
+> **2026-12 客服化改造**：角色由 `visitor/member/developer` 更名为
+> `customer/agent/admin`；**`terminal` 工具彻底移除**（经用户确认），
+> `app/tools/TerminalOperationTool.py` 一并删除。
 
 ## 交付内容
 
@@ -10,6 +14,7 @@
 | 8.2 工具权限控制（按角色/会话声明） | ✅ |
 | 8.3 文件类工具越权修复 | ✅ |
 | 8.4 工具调用审计 | ✅ |
+| **移除 `terminal` 工具**（客服场景不需要任意命令执行） | ✅ |
 
 ## 一、工具元数据
 
@@ -17,17 +22,19 @@
 
 ```python
 ToolMetadata(
-    name="terminal",
-    category="execution",      # time/search/knowledge/interaction/file/execution
+    name="pdf_generate",
+    category="file",           # time/search/knowledge/interaction/file/execution
     read_only=False,           # 是否只读
-    timeout=30.0,              # 超时（秒）
-    min_role="developer",      # 最低角色
-    risk="high",               # low/medium/high
+    timeout=60.0,              # 超时（秒）
+    min_role="agent",          # 最低角色
+    risk="medium",             # low/medium/high
     tags=[],
 )
 ```
 
-`DEFAULT_METADATA` 表为 10 个内置工具登记了默认元数据；自定义工具走兜底逻辑（`min_role=visitor`）。
+`DEFAULT_METADATA` 表为内置工具登记了默认元数据；自定义工具走兜底逻辑（`min_role=customer`）。
+
+> **无 `terminal` 条目** —— 该工具已从项目中彻底移除。
 
 ## 二、角色权限模型
 
@@ -35,16 +42,19 @@ ToolMetadata(
 
 | 角色 | 可用工具 | 说明 |
 |---|---|---|
-| `visitor` | 时间、搜索、知识库、抓网页、提问、结束 | 纯只读咨询 |
-| `member`（默认） | visitor + 文件读写、PDF 生成、资源下载 | 普通用户 |
-| `developer` | member + 终端命令 | 开发者 |
+| `customer`（默认） | 时间、搜索、知识库、抓网页、提问、结束 | 纯只读咨询 |
+| `agent` | customer + 文件读写、PDF 生成、资源下载 | 客服坐席 |
+| `admin` | agent（**无终端命令权限**） | 管理员 |
+
+> 旧常量名保留为过渡别名：`ROLE_VISITOR = ROLE_CUSTOMER`、
+> `ROLE_MEMBER = ROLE_AGENT`、`ROLE_DEVELOPER = ROLE_ADMIN`。
 
 ### 两层保护
 
 **① 可见性层（主要手段）**
 
 ```python
-tools.set_role(ROLE_VISITOR)
+tools.set_role(ROLE_CUSTOMER)
 tools.to_params()   # -> 给模型的 function calling 参数里根本不含 file_operation
 ```
 
@@ -53,7 +63,7 @@ tools.to_params()   # -> 给模型的 function calling 参数里根本不含 fil
 **② 执行层（纵深防御）**
 
 ```python
-await tools.execute("terminal", {...})   # role=visitor -> ToolPermissionError
+await tools.execute("pdf_generate", {...})   # role=customer -> ToolPermissionError
 ```
 
 模型可能"幻觉"出工具名，或历史消息里残留越权调用，所以执行侧也要拦一道。
@@ -138,13 +148,15 @@ await tools.execute("terminal", {...})   # role=visitor -> ToolPermissionError
 ## 五、会话角色的传递与落库
 
 ```
-HTTP ?role=visitor
-   -> normalize_role()        非法值降级为 member（不放大权限）
-   -> SupportAgent(role=...)
+HTTP ?role=customer
+   -> normalize_role()        非法值降级为 customer（不放大权限）
+   -> CustomerServiceAgent(role=...)
    -> ToolCollection(role=...)
    -> Trace.session_role
    -> MySQL agent_trace.session_role
 ```
+
+> **注意**：阶段 2 将移除对请求参数 `role` 的信任 —— 鉴权接入前角色固定为最低权限。
 
 `agent_trace.session_role` 列通过幂等 ALTER 迁移添加
 （`create_all` 不会给已存在的表加列，所以单独做了 `_ensure_session_role_column()`）。
@@ -158,7 +170,7 @@ HTTP ?role=visitor
 | `search_web` | `web_search` |
 | `rag_search` | `knowledge_base` |
 | `pdf_generation` | `pdf_generate` |
-| `terminal_operation` | `terminal` |
+| `terminal_operation` | `terminal`（**已移除**） |
 
 S5 一并修正了 4 个 `skill.yaml` 与 4 个 `instructions.md`。
 
@@ -172,12 +184,12 @@ python -m pytest tests/test_tool_registry.py tests/test_tool_audit.py \
                  tests/test_tool_role_api.py tests/test_tool_role_audit.py -v
 ```
 
-| 文件 | 用例 | 覆盖 |
-|---|---|---|
-| `test_tool_registry.py` | 31 | 注册表元数据、角色过滤、执行层权限、文件安全 |
-| `test_tool_audit.py` | 5 | 审计统计 |
-| `test_tool_role_api.py` | 5 | API 层角色透传与非法值降级 |
-| `test_tool_role_audit.py` | 4 | 角色落库 |
+| 文件 | 覆盖 |
+|---|---|
+| `test_tool_registry.py` | 注册表元数据、角色过滤、执行层权限、文件安全、**terminal 完全不可达** |
+| `test_tool_audit.py` | 审计统计 |
+| `test_tool_role_api.py` | API 层角色透传与非法值降级 |
+| `test_tool_role_audit.py` | 角色落库 |
 
 ## 八、设计取舍
 
@@ -188,3 +200,4 @@ python -m pytest tests/test_tool_registry.py tests/test_tool_audit.py \
 | 自定义工具按 `min_role` 兜底 | 避免"新加工具忘了配表就不可达"的坑 |
 | 文件工具输出统一到 `workspace/` | 单一可写根目录，比每个工具各配各的更容易审计 |
 | 不引入权限框架（如 Casbin） | 3 个角色、10 个工具，一份常量表足够；引入框架是过度设计 |
+| **彻底移除 `terminal` 而非降级为 admin 权限** | 客服场景无此需求；保留它等于给模型一条任意命令执行通道，风险远大于收益 |

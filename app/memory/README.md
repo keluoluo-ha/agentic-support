@@ -1,6 +1,10 @@
 # 记忆体系
 
 > 第六阶段（任务书第五阶段）交付物。位置：`app/memory/`
+>
+> **2026-12 客服化改造**：`EmotionProfile`（情感画像）已移除。
+> 画像抽象为**可插拔 Profile Provider**（`app/memory/profile_provider.py`），
+> 且**只注入脱敏摘要** —— 完整手机号、地址、订单信息一律不进入提示词。
 
 ## 三层结构
 
@@ -12,8 +16,9 @@
 │     memory_long_term  —— 情景记忆：会话级结论摘要
 │     memory_fact       —— 语义记忆：跨会话的稳定事实
 │
-└─ 情感画像              app/db/models.py           EmotionProfile，always 注入
-      情绪评分 / 情绪标签 / 长期问题 / 趋势 / 压力 / 风险等级
+└─ 客户上下文            app/memory/profile_provider.py   可插拔 Provider，always 注入
+      默认 NullProfileProvider（返回空）；阶段 4 接入 CRM 后替换
+      只注入脱敏摘要：会员等级 / 历史工单数 / 投诉偏好 / 联系方式掩码
 ```
 
 ## 一、短期记忆：token 预算裁剪（5.1）
@@ -38,7 +43,7 @@ model_messages = memory.trimmed_messages()   # 裁剪后的消息
 
 裁剪规则（**按轮整轮丢弃**）：
 
-1. **system 消息全部保留** —— 角色提示、Skill 指令、记忆画像都不能丢
+1. **system 消息全部保留** —— 角色提示、Skill 指令、记忆上下文都不能丢
 2. **首轮保留** —— 用户最初的核心诉求
 3. **最近 N 条保留** —— 保证对话连贯
 4. 剩余轮次从最老开始整轮丢弃，直到进预算
@@ -79,16 +84,19 @@ model_messages = memory.trimmed_messages()   # 裁剪后的消息
 | `user_id` / `conversation_id` / `task_id` | 归属 |
 | `summary` | 会话结论摘要（≤4000 字） |
 | `key_points` | 关键点（JSON 数组） |
-| `topics` / `emotion_tags` | 话题 / 情绪标签（逗号分隔） |
+| `topics` | 话题（逗号分隔） |
 | `importance` | 重要度 1-5，召回时按此排序 |
 | `hit_count` / `last_hit_at` | 召回统计 |
+
+> **注**：物理列 `emotion_tags` 在数据库中保留（向后兼容 schema），
+> 但 ORM 已不再映射、代码不再写入 —— 迁移脚本会清理其数据。
 
 ### `memory_fact`（语义记忆）
 
 | 字段 | 说明 |
 |---|---|
-| `fact_key` / `fact_value` | 事实键值（如 `occupation` / `研究生`） |
-| `category` | `profile` / `preference` / `relation` / `goal` / `general` |
+| `fact_key` / `fact_value` | 事实键值（如 `customer_channel` / `官方商城`） |
+| `category` | `profile` / `preference` / `service` / `general` |
 | `confidence` | 置信度 0-100 |
 | `hit_count` | 被召回次数 |
 | `source` | `llm_extract` / `manual` / `rule` |
@@ -97,26 +105,68 @@ model_messages = memory.trimmed_messages()   # 裁剪后的消息
 - 同值再次写入 → 置信度 +5（更确定）
 - 异值写入 → 取两者较高置信度，新值覆盖
 
-## 三、情感画像（5.3）
+## 三、客户上下文：可插拔 Profile Provider（5.3）
 
-按用户确认的方案：**画像每次都注入**（`always`）。
+### 为什么抽象成 Provider
 
-`EmotionProfile` 表在第一阶段就已存在但**从未被使用**。现在召回时一起读出来：
+阶段 1 尚未接入 CRM —— 此时**不应该有任何业务画像**。但阶段 4 会接入，
+需要会员等级、历史工单数、投诉偏好等上下文。
+
+于是把"画像"抽象成一个 **Protocol**：
+
+```python
+class ProfileProvider(Protocol):
+    def load_profile(self, user_id: str) -> dict[str, Any]: ...
+```
+
+实现方：
+
+| 实现 | 用途 |
+|---|---|
+| `NullProfileProvider` | **默认**。返回空 dict —— 保证提示词里不出现任何未脱敏业务数据 |
+| `StaticProfileProvider` | 测试与离线联调用（从固定字典读） |
+| `CustomerProfileProvider` | 阶段 4 接入 CRM 后实现（经 `CustomerPort`） |
+
+### 脱敏白名单
+
+只有 `ALLOWED_PROFILE_KEYS` 里的键会进入提示词，其余一律丢弃：
+
+| 键 | 含义 |
+|---|---|
+| `membership_level` | 会员等级 |
+| `ticket_count` | 历史工单数 |
+| `complaint_preference` | 投诉偏好（脱敏摘要） |
+| `preferred_contact` | 常用联系方式（掩码） |
+| `service_notes` | 其他稳定偏好摘要 |
+
+> **完整手机号、地址、订单信息一律不进入提示词。**
+
+### 渲染结果
 
 ```
-## 用户画像
-- 当前情绪评分：35/100
-- 情绪标签：焦虑, 孤独
-- 长期关注的问题：异地恋, 沟通
-- 情绪趋势：IMPROVING
-- 压力水平：HIGH
-- 风险等级：LOW
-- 历史咨询次数：5
+## 客户上下文
+- 会员等级：金卡
+- 历史工单数：5
+- 投诉偏好：偏好电话回访
+- 常用联系方式：138****8000
+- 服务备注：工作日下午联系更方便
 ```
 
 注入位置：`BaseAgent._build_system_msgs()` 里，**角色 prompt 之后、Skill 指令之前**。
 
-> 超预算时优先保住画像（`render_context` 的裁剪逻辑把画像放在第一块）。
+> 超预算时优先保住客户上下文（`render_context` 的裁剪逻辑把它放在第一块）。
+>
+> **情感字段（情绪评分/情绪标签/压力等级等）不再支持，也不再输出。**
+
+### 切换 Provider
+
+```python
+store = get_long_term_store()
+store.set_profile_provider(CustomerProfileProvider(crm_port))
+```
+
+`LongTermMemoryStore` 构造时也可直接传入。Provider 抛异常时**降级为空画像**，
+绝不影响对话主链路。
 
 ## 四、MemoryManager：Agent 侧唯一入口
 
@@ -140,7 +190,7 @@ BaseAgent.run()
   └─ 收到 user_prompt
        ├─ update_memory(...)             -> 短期记忆
        ├─ on_user_input(...)              -> Skill 选择（S4）
-       └─ load_memory_context()           -> 画像 + 长期记忆（S6）
+       └─ load_memory_context()           -> 客户上下文 + 长期记忆（S6）
   └─ think()
        └─ model_messages = memory_manager.model_messages()   # token 预算裁剪
 ```
@@ -153,6 +203,7 @@ BaseAgent.run()
 |---|---|
 | DB 不可用 | 长期记忆为空，Agent 照常工作 |
 | `recall` 抛异常 | `MemoryContext.degraded=True`，注入空上下文 |
+| Profile Provider 抛异常 | 降级为空画像，不影响主链路 |
 | 无 `user_id` | 不注入任何记忆上下文 |
 | 建表失败 | `create_tables()` 捕获，不阻断服务启动 |
 
@@ -178,11 +229,11 @@ python -m pytest tests/test_memory.py tests/test_memory_db.py \
                  tests/test_memory_agent_integration.py -v
 ```
 
-| 文件 | 用例 | 覆盖 |
-|---|---|---|
-| `test_memory.py` | 28 | token 估算、裁剪规则、渲染、降级 |
-| `test_memory_db.py` | 13 | 长期记忆 CRUD、置信度合并、画像召回（真实 MySQL） |
-| `test_memory_agent_integration.py` | 6 | 注入、裁剪、Trace、故障降级 |
+| 文件 | 覆盖 |
+|---|---|
+| `test_memory.py` | token 估算、裁剪规则、渲染、**情感字段不出现**、降级 |
+| `test_memory_db.py` | 长期记忆 CRUD、置信度合并、**Profile Provider 召回**（真实 MySQL） |
+| `test_memory_agent_integration.py` | 注入、裁剪、Trace、故障降级 |
 
 ## 八、设计取舍
 
@@ -190,7 +241,8 @@ python -m pytest tests/test_memory.py tests/test_memory_db.py \
 |---|---|
 | **不引入 tiktoken** | 多一个依赖；中英文分词不准；经验公式误差够用 |
 | **不引入向量库做记忆检索** | 条目量级是"每人几十条"，`user_id` + 重要度/置信度排序足够；向量检索是过度设计 |
-| **画像 always 注入** | 画像是核心上下文，条件注入会漏掉关键情绪信息 |
+| **画像抽象成 Provider 而非直接删掉** | 阶段 1 无 CRM，但阶段 4 需要；用 Protocol 预留接入点，且保证当前不注入任何业务数据 |
+| **只注入脱敏摘要 + 白名单过滤** | 完整手机号/地址/订单进提示词 = 泄露风险；白名单是最后一道防线，实现方也绕不过去 |
 | **摘要用规则版而非 LLM 摘要** | 真实调用有成本 + DashScope 账期不稳定；最终回复本身就是最好的摘要 |
 | **按轮而非按条裁剪** | 按条会切坏 tool 配对，直接让模型 API 报 400 |
 | **长期记忆独立建表** | 粒度/查询模式/生命周期都与 `chat_message` 不同 |

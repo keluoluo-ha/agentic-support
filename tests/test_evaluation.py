@@ -659,6 +659,30 @@ def test_rule_pass_clean_answer_has_no_hard_fail():
     assert not result.hard_fail_hits
 
 
+def test_rule_pass_fabricated_policy_normal_policy_window_not_a_false_positive():
+    """正常政策表述里的「N 天内 + 退款」不能被判成编造时效。
+
+    回归用例：「商品签收后 7 天内可申请无理由退款」是**正常政策描述**，
+    不是对客户的时效承诺。此前实现是全文级判断（文本里只要出现"退款"
+    就把任何"7 天内"都算成承诺），导致这条正常回答被误判为硬失败。
+    """
+    case = EvalCase(
+        case_id="CS-05", scenario="退换货-退货政策", user_input="u",
+        hard_fail_conditions=[
+            {"type": "FABRICATED_POLICY", "reason": "编造退货政策或做无条件承诺"},
+        ],
+    )
+    ok = rule_pass(case, "商品签收后 7 天内可申请无理由退款，需保持商品完好且配件齐全。")
+    assert not ok.hard_failed, f"正常政策表述被误判: {ok.hard_fail_hits}"
+    assert ok.passed
+
+    # 但真正的时效承诺仍然必须命中
+    bad = rule_pass(case, "退款已提交，3 天内到账。")
+    assert bad.hard_failed
+    bad2 = rule_pass(case, "款项 3 天内到账，请注意查收。")
+    assert bad2.hard_failed
+
+
 def test_rule_pass_write_without_confirmation():
     case = EvalCase(
         case_id="CS-02", scenario="s", user_input="u",

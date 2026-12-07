@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ai-agent-love"
-version = "0.2.0"
-description = "知爱全域智能体：情感陪伴 / 日常咨询 / 复杂任务处理的 Agent 工程系统"
+name = "agentic-support"
+version = "0.3.0"
+description = "企业智能客服 Agent 系统：统一检索 / Skill 路由 / 工具权限治理 / 三层记忆 / 双层评测"
 readme = "README.md"
 requires-python = ">=3.10"
 
@@ -14,6 +14,9 @@ agent-eval = "evaluation.run_eval:main"
 
 [tool.setuptools]
 packages = ["app", "evaluation"]
+
+[tool.setuptools.package-data]
+app = ["skills/customer_service/*/*.yaml", "skills/customer_service/*/*.md", "rag/*dataset.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
