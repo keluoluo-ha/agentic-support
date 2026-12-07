@@ -33,6 +33,7 @@ class StepKind(StrEnum):
     TOOL_CALL = "TOOL_CALL"         # 工具调用
     MEMORY = "MEMORY"               # 记忆读写
     MEMORY_CONTEXT = "MEMORY_CONTEXT"  # 记忆上下文构建（画像 + 长期记忆）
+    MEMORY_PERSIST = "MEMORY_PERSIST"  # 记忆写回（含治理结果，阶段 3.3）
     RAG = "RAG"                     # 检索
     LIFECYCLE = "LIFECYCLE"         # 任务开始/结束/取消
     ERROR = "ERROR"                 # 步骤级异常
@@ -232,6 +233,8 @@ class AgentTrace:
     session_role: str = "customer"
     # 注入的记忆上下文长度（第六阶段）
     memory_context_chars: int = 0
+    # 提示词哈希（阶段 3.1）：id -> hash，用于核对"这次用的是哪版提示词"
+    prompt_hashes: dict[str, str] = field(default_factory=dict)
     _step_counter: int = 0
 
     # -- 生命周期 -----------------------------------------------------------
@@ -290,6 +293,7 @@ class AgentTrace:
             "selected_skills": list(self.selected_skills),
             "session_role": self.session_role,
             "memory_context_chars": self.memory_context_chars,
+            "prompt_hashes": dict(self.prompt_hashes),
             "final_answer": summarize_text(self.final_answer, 500),
             "error_code": self.error_code,
             "error_message": self.error_message,

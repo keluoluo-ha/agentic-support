@@ -39,6 +39,9 @@ class SkillMetadata:
     priority: int = 0
     # 依赖的知识库集合（RAG 阶段用）
     knowledge_collection: str | None = None
+    # 业务域（阶段 3.2）：用于跨域问题识别
+    # 账号账单 / 订单售后 / 商品咨询 / general(通用兜底)
+    domain: str = "general"
     # 是否启用
     enabled: bool = True
     # 额外的自由元数据
@@ -54,7 +57,8 @@ class SkillMetadata:
         """
         known = {
             "name", "description", "version", "keywords", "intents",
-            "tools", "scenarios", "priority", "knowledge_collection", "enabled",
+            "tools", "scenarios", "priority", "knowledge_collection",
+            "domain", "enabled",
         }
         extra = {k: v for k, v in data.items() if k not in known}
         return cls(
@@ -67,6 +71,7 @@ class SkillMetadata:
             scenarios=[str(s) for s in (data.get("scenarios") or [])],
             priority=int(data.get("priority", 0) or 0),
             knowledge_collection=data.get("knowledge_collection"),
+            domain=str(data.get("domain", "general") or "general"),
             enabled=bool(data.get("enabled", True)),
             extra=extra,
         )
@@ -82,6 +87,7 @@ class SkillMetadata:
             "scenarios": self.scenarios,
             "priority": self.priority,
             "knowledge_collection": self.knowledge_collection,
+            "domain": self.domain,
             "enabled": self.enabled,
         }
         if self.extra:

@@ -1,0 +1,37 @@
+name: product_inquiry
+description: 商品咨询，处理产品功能说明、参数对比、选购建议、兼容性与使用场景
+version: 1.0.0
+keywords:
+  - 产品
+  - 商品
+  - 功能
+  - 参数
+  - 规格
+  - 配置
+  - 型号
+  - 区别
+  - 对比
+  - 哪个好
+  - 推荐
+  - 适合
+  - 支持吗
+  - 兼容
+  - 怎么用
+  - 怎么设置
+  - 使用
+  - 操作
+  - 教程
+  - 帮助
+scenarios:
+  - product
+  - daily
+  - service
+tools:
+  - knowledge_base
+  - web_search
+  - ask_human
+  - terminate
+priority: 68
+knowledge_collection: rag_knowledge
+domain: product_inquiry
+enabled: true

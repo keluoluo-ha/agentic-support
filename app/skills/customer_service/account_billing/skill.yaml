@@ -1,0 +1,45 @@
+name: account_billing
+description: 账号与账单咨询，处理登录密码、账号安全、套餐资费、发票开具、续费升级
+version: 1.0.0
+keywords:
+  - 账号
+  - 账户
+  - 登录
+  - 登不上
+  - 无法登录
+  - 密码
+  - 忘记密码
+  - 找回密码
+  - 重置密码
+  - 验证码
+  - 注销
+  - 注册
+  - 套餐
+  - 资费
+  - 价格
+  - 多少钱
+  - 续费
+  - 升级
+  - 降级
+  - 余额
+  - 扣费
+  - 发票
+  - 开票
+  - 账单
+  - 扣款
+  - 实名
+  - 实名认证
+  - 绑定
+scenarios:
+  - account
+  - billing
+  - service
+tools:
+  - knowledge_base
+  - get_current_datetime
+  - ask_human
+  - terminate
+priority: 72
+knowledge_collection: rag_knowledge
+domain: account_billing
+enabled: true

@@ -25,6 +25,13 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.memory.governance import (
+    GovernanceAction,
+    GovernanceResult,
+    MemoryGovernance,
+    MemorySource,
+    is_volatile_fact,
+)
 from app.memory.long_term import LongTermMemoryStore, RecalledMemory, get_long_term_store
 from app.memory.short_term import DEFAULT_MEMORY_TOKEN_BUDGET, BudgetedMemory
 from app.schema import Message
@@ -41,6 +48,8 @@ class MemoryContext:
     facts: list[dict[str, Any]] = field(default_factory=list)
     summaries: list[dict[str, Any]] = field(default_factory=list)
     degraded: bool = False
+    # 阶段 3.3：召回时的治理标记 —— 被拦下的实时业务事实不参与注入
+    volatile_skipped: list[str] = field(default_factory=list)
 
     @property
     def is_empty(self) -> bool:
@@ -53,6 +62,7 @@ class MemoryContext:
             "facts": self.facts,
             "summary_count": len(self.summaries),
             "degraded": self.degraded,
+            "volatile_skipped": list(self.volatile_skipped),
         }
 
 
@@ -66,11 +76,18 @@ class MemoryManager:
         long_term: LongTermMemoryStore | None = None,
         max_context_chars: int = 1500,
         enable_profile: bool = True,
+        governance: MemoryGovernance | None = None,
+        enable_governance: bool = True,
     ) -> None:
         self.short_term = short_term or BudgetedMemory(max_tokens=DEFAULT_MEMORY_TOKEN_BUDGET)
         self.long_term = long_term or get_long_term_store()
         self.max_context_chars = max_context_chars
         self.enable_profile = enable_profile
+        # 阶段 3.3：记忆治理（脱敏 / 业务事实过滤 / 冲突裁决）
+        self.governance = governance or MemoryGovernance()
+        self.enable_governance = enable_governance
+        # 最近一次治理结果（供 Trace / 调试）
+        self.last_governance: list[GovernanceResult] = []
 
     # -- 短期记忆 -----------------------------------------------------------
     def add_message(self, message: Message) -> None:
@@ -100,11 +117,30 @@ class MemoryManager:
         text = self.long_term.render_context(
             recalled, max_chars=self.max_context_chars
         )
+        # 阶段 3.3：读取侧兜底 —— 即使库里存了历史遗留的实时事实，
+        # 召回时也不把它注入模型（老数据没有经过治理器的过滤）。
+        volatile_skipped: list[str] = []
+        if self.enable_governance:
+            filtered_facts = []
+            for fact in recalled.facts:
+                volatile, category = is_volatile_fact(
+                    f"{fact.get('key', '')} {fact.get('value', '')}"
+                )
+                if volatile:
+                    volatile_skipped.append(f"{fact.get('key', '')}({category})")
+                    continue
+                filtered_facts.append(fact)
+            recalled.facts = filtered_facts
+            text = self.long_term.render_context(
+                recalled, max_chars=self.max_context_chars
+            )
+
         return MemoryContext(
             text=text,
             profile=recalled.profile,
             facts=recalled.facts,
             summaries=recalled.summaries,
+            volatile_skipped=volatile_skipped,
         )
 
     def persist_session(
@@ -118,22 +154,86 @@ class MemoryManager:
         topics: list[str] | None = None,
         importance: int = 3,
         facts: dict[str, str] | None = None,
-    ) -> None:
-        """会话结束时写回长期记忆（best-effort）。"""
+        fact_sources: dict[str, str] | None = None,
+        source: str = MemorySource.SESSION,
+    ) -> list[GovernanceResult]:
+        """会话结束时写回长期记忆（best-effort）。
+
+        阶段 3.3：写入前先过**治理器**：
+        - 情景记忆：脱敏 + 过滤实时业务事实；
+        - 语义事实：脱敏 + 过滤实时业务事实 + 冲突检测 + 来源优先级裁决。
+
+        返回每一条的治理结果（便于写入 Trace 排查"为什么没记住"）。
+        """
         if not user_id:
-            return
+            return []
+
+        results: list[GovernanceResult] = []
+
         if summary:
-            self.long_term.save_summary(
-                user_id,
-                conversation_id or "",
-                summary,
-                task_id=task_id,
-                key_points=key_points,
-                topics=topics,
-                importance=importance,
-            )
+            if self.enable_governance:
+                result = self.governance.govern_summary(summary, source=source)
+                results.append(result)
+                if not result.accepted:
+                    logger.info(
+                        "skip summary persist user_id=%s action=%s reason=%s",
+                        user_id, result.action, result.reason,
+                    )
+                else:
+                    self.long_term.save_summary(
+                        user_id,
+                        conversation_id or "",
+                        result.content,
+                        task_id=task_id,
+                        key_points=key_points,
+                        topics=topics,
+                        importance=importance,
+                    )
+            else:
+                self.long_term.save_summary(
+                    user_id,
+                    conversation_id or "",
+                    summary,
+                    task_id=task_id,
+                    key_points=key_points,
+                    topics=topics,
+                    importance=importance,
+                )
+
         for key, value in (facts or {}).items():
-            self.long_term.upsert_fact(user_id, key, value)
+            fact_source = (fact_sources or {}).get(key, source)
+            if self.enable_governance:
+                existing = self._existing_fact(user_id, key)
+                result = self.governance.govern_fact(
+                    key, value, source=fact_source, existing=existing,
+                )
+                results.append(result)
+                if not result.accepted:
+                    logger.info(
+                        "skip fact persist user_id=%s key=%s action=%s reason=%s",
+                        user_id, key, result.action, result.reason,
+                    )
+                    continue
+                self.long_term.upsert_fact(
+                    user_id, key, result.content, source=fact_source,
+                )
+            else:
+                self.long_term.upsert_fact(user_id, key, value, source=fact_source)
+
+        self.last_governance = results
+        return results
+
+    def _existing_fact(self, user_id: str, key: str) -> dict[str, Any] | None:
+        """取已存在的同 key 事实（用于冲突检测）。失败返回 None。"""
+        try:
+            recalled = self.long_term.recall(user_id, fact_limit=50, include_profile=False)
+        except Exception:
+            logger.exception("load existing fact failed user_id=%s key=%s", user_id, key)
+            return None
+        for fact in recalled.facts:
+            if fact.get("key") == key:
+                return fact
+        return None
 
     # -- 客户上下文 ---------------------------------------------------------
     def profile(self, user_id: str | None) -> dict[str, Any]:

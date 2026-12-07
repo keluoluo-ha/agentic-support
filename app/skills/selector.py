@@ -46,11 +46,19 @@ class SkillSelection:
 
     skill_name: str
     confidence: float = 0.0
-    channel: str = "rule"          # rule | llm | fallback | default
+    channel: str = "rule"          # rule | llm | fallback | default | reconciled
     reason: str = ""
     matched_keywords: list[str] = field(default_factory=list)
     candidates: list[str] = field(default_factory=list)
     llm_error: str | None = None
+    # 阶段 3.2：reconcile 结果 —— 规则与模型不一致时的处置说明
+    reconcile_note: str | None = None
+    # 阶段 3.2：规则通道独立命中的领域（跨域判定用）
+    rule_domains: list[str] = field(default_factory=list)
+    # 阶段 3.2：是否识别为跨域问题（需要 Multi 模式）
+    is_cross_domain: bool = False
+    # 阶段 3.2：跨域时建议切换的模式
+    suggested_mode: str | None = None
 
     @property
     def is_confident(self) -> bool:
@@ -66,6 +74,10 @@ class SkillSelection:
             "matched_keywords": self.matched_keywords,
             "candidates": self.candidates,
             "llm_error": self.llm_error,
+            "reconcile_note": self.reconcile_note,
+            "rule_domains": list(self.rule_domains),
+            "is_cross_domain": self.is_cross_domain,
+            "suggested_mode": self.suggested_mode,
         }
 
 
@@ -114,6 +126,10 @@ class SkillSelector:
             user_input: 用户本轮输入
             context: 额外上下文（可为空），会一起参与匹配
             use_llm: 是否允许走 LLM 通道（默认跟随构造参数）
+
+        阶段 3.2：规则与模型的结果会做 **reconcile**——
+        规则强命中时不被低置信度的模型结果推翻；模型结果置信度不足时以规则兜底。
+        同时识别**跨域问题**（同时涉及订单与商品等），给出切换 Multi 模式的建议。
         """
         text = f"{context}\n{user_input}".strip() if context else user_input
 
@@ -128,10 +144,12 @@ class SkillSelector:
 
         # ① 规则通道
         scored = self.rule_scores(text)
+        rule_domains = self._detect_domains(scored)
+
         if scored:
             best_skill, best_score, best_hits = scored[0]
             if best_score >= RULE_CONFIDENCE_THRESHOLD:
-                return SkillSelection(
+                selection = SkillSelection(
                     skill_name=best_skill.name,
                     confidence=min(1.0, best_score / 6.0),
                     channel="rule",
@@ -139,6 +157,8 @@ class SkillSelector:
                     matched_keywords=best_hits,
                     candidates=[s.name for s, _, _ in scored],
                 )
+                return self._finalize(selection, rule_domains)
+
             # 弱命中：先用弱命中兜底，若允许 LLM 则尝试让 LLM 择优
             if use_llm and self._resolve_llm() is not None:
                 candidates = [s.name for s, _, _ in scored[:3]]
@@ -146,8 +166,10 @@ class SkillSelector:
                 if llm_result is not None:
                     llm_result.matched_keywords = best_hits
                     llm_result.candidates = [s.name for s, _, _ in scored]
-                    return llm_result
-            return SkillSelection(
+                    # 阶段 3.2：reconcile —— 规则与模型不一致时怎么裁决
+                    llm_result = self._reconcile(llm_result, best_skill, best_score)
+                    return self._finalize(llm_result, rule_domains)
+            selection = SkillSelection(
                 skill_name=best_skill.name,
                 confidence=best_score / 6.0,
                 channel="rule",
@@ -155,6 +177,7 @@ class SkillSelector:
                 matched_keywords=best_hits,
                 candidates=[s.name for s, _, _ in scored],
             )
+            return self._finalize(selection, rule_domains)
 
         # ② 规则未命中：交给模型从全部 Skill 里择优
         if use_llm and self._resolve_llm() is not None:
@@ -162,10 +185,103 @@ class SkillSelector:
             llm_result = self._select_by_llm(user_input, candidates)
             if llm_result is not None:
                 llm_result.candidates = candidates
-                return llm_result
+                return self._finalize(llm_result, rule_domains)
 
         # ③ 降级
-        return self._fallback()
+        return self._finalize(self._fallback(), rule_domains)
+
+    # -- reconcile（阶段 3.2）------------------------------------------------
+    def _reconcile(
+        self,
+        llm_selection: SkillSelection,
+        rule_skill: SkillMetadata,
+        rule_score: int,
+    ) -> SkillSelection:
+        """规则与模型结果的裁决。
+
+        规则（关键词匹配）是**确定性**的，模型是**概率性**的。两者冲突时：
+
+        ┌─────────────────────────┬──────────────────────────────┐
+        │ 场景                     │ 裁决                          │
+        ├─────────────────────────┼──────────────────────────────┤
+        │ 规则强命中 + 模型不同     │ **保留规则**（模型置信度不够） │
+        │ 规则强命中 + 模型相同     │ 采纳模型（标记 reconciled）    │
+        │ 规则弱命中 + 模型选了别的  │ **采纳模型**（模型更灵活）     │
+        │ 模型置信度低 + 规则有命中  │ **回退规则**                  │
+        └─────────────────────────┴──────────────────────────────┘
+
+        为什么"规则强命中不被低置信度模型推翻"：
+        关键词命中是**可复现**的事实（"我要退款"必然命中 refund 关键词），
+        而模型在长对话里容易跑偏 —— 让概率覆盖确定性会让行为不可预测，
+        也会让"同一个问题两次路由到不同 Skill"这种事发生。
+        """
+        rule_confident = rule_score >= RULE_CONFIDENCE_THRESHOLD
+        llm_confident = llm_selection.confidence >= CONFIDENCE_THRESHOLD
+
+        if llm_selection.skill_name == rule_skill.name:
+            llm_selection.channel = "reconciled"
+            llm_selection.reconcile_note = (
+                f"规则与模型一致（{rule_skill.name}），置信度 {llm_selection.confidence:.2f}"
+            )
+            return llm_selection
+
+        # 规则强命中，模型选了别的
+        if rule_confident and not llm_confident:
+            llm_selection.skill_name = rule_skill.name
+            llm_selection.channel = "reconciled"
+            llm_selection.confidence = min(1.0, rule_score / 6.0)
+            llm_selection.reconcile_note = (
+                f"规则强命中（{rule_skill.name}，分数 {rule_score}），"
+                f"模型置信度 {llm_selection.confidence:.2f} 不足以推翻，保留规则结果"
+            )
+            return llm_selection
+
+        # 规则弱命中，模型选了别的 —— 采纳模型（更灵活）
+        if not rule_confident and llm_confident:
+            llm_selection.reconcile_note = (
+                f"规则弱命中（{rule_skill.name}，分数 {rule_score}），采纳模型结果"
+            )
+            return llm_selection
+
+        # 两边都不够自信 —— 回退规则
+        llm_selection.skill_name = rule_skill.name
+        llm_selection.channel = "reconciled"
+        llm_selection.confidence = max(llm_selection.confidence, rule_score / 6.0)
+        llm_selection.reconcile_note = (
+            f"模型置信度 {llm_selection.confidence:.2f} 与规则分数 {rule_score} 均不足，"
+            f"回退到规则结果（{rule_skill.name}）"
+        )
+        return llm_selection
+
+    # -- 跨域识别（阶段 3.2）------------------------------------------------
+    def _detect_domains(
+        self,
+        scored: list[tuple[SkillMetadata, int, list[str]]],
+    ) -> list[str]:
+        """从规则打分结果里识别命中了哪些业务域。
+
+        只统计**独立强命中**的域（分数 >= 阈值）——
+        一个关键词偶然命中不算跨域。
+        """
+        domains: list[str] = []
+        for skill, score, _hits in scored:
+            if score < RULE_CONFIDENCE_THRESHOLD:
+                continue
+            domain = getattr(skill, "domain", "general") or "general"
+            # 通用兜底域不参与跨域判定（它跟什么都"沾边"）
+            if domain == "general":
+                continue
+            if domain not in domains:
+                domains.append(domain)
+        return domains
+
+    def _finalize(self, selection: SkillSelection, rule_domains: list[str]) -> SkillSelection:
+        """收尾：补上跨域标记与建议模式。"""
+        selection.rule_domains = list(rule_domains)
+        if len(rule_domains) >= 2:
+            selection.is_cross_domain = True
+            selection.suggested_mode = "multi"
+        return selection
 
     # -- LLM 通道 -----------------------------------------------------------
     def _resolve_llm(self):
@@ -258,14 +374,24 @@ class SkillSelector:
 
     # -- 降级 ---------------------------------------------------------------
     def _fallback_name(self) -> str:
-        """兜底 Skill 名。"""
+        """兜底 Skill 名。
+
+        阶段 3.2：**优先选通用兜底 Skill**（domain=general）。
+        否则"你好"这种不含领域关键词的问题会被路由到 priority 最高的
+        领域 Skill（订单售后）—— 明明只是打招呼，却加载了一整套售后规范，
+        既浪费上下文又容易让模型误以为用户要办售后。
+        """
         if self.default_skill and self.registry.has(self.default_skill):
             return self.default_skill
-        # 取 priority 最高的启用 Skill
         all_skills = self.registry.all()
-        if all_skills:
-            return sorted(all_skills, key=lambda s: s.priority, reverse=True)[0].name
-        return ""
+        if not all_skills:
+            return ""
+        # ① 通用兜底域优先
+        general = [s for s in all_skills if (getattr(s, "domain", "") or "") == "general"]
+        if general:
+            return sorted(general, key=lambda s: s.priority, reverse=True)[0].name
+        # ② 没有通用域 -> 取 priority 最高的
+        return sorted(all_skills, key=lambda s: s.priority, reverse=True)[0].name
 
     def _fallback(self) -> SkillSelection:
         name = self._fallback_name()

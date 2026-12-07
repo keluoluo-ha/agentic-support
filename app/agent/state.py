@@ -82,6 +82,11 @@ class AgentExecutionState(BaseModel):
     memory_context: str = ""          # 本次注入模型的记忆上下文摘要
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
 
+    # 阶段 3.2：跨域问题信号 —— 识别出跨域时建议切换 Multi 模式
+    is_cross_domain: bool = False
+    cross_domains: list[str] = Field(default_factory=list)
+    suggested_mode: str | None = None
+
     final_result: str = ""
     error_code: str | None = None
     error_message: str | None = None
@@ -195,6 +200,9 @@ class AgentExecutionState(BaseModel):
             "current_step": self.current_step,
             "current_input": self.current_input,
             "loaded_skills": [s.model_dump() for s in self.loaded_skills],
+            "is_cross_domain": self.is_cross_domain,
+            "cross_domains": list(self.cross_domains),
+            "suggested_mode": self.suggested_mode,
             "memory_context": self.memory_context,
             "tool_calls": [c.model_dump() for c in self.tool_calls],
             "final_result": self.final_result,

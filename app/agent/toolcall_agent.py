@@ -91,6 +91,16 @@ class ToolCallAgent(ReActAgent):
             msgs.append(Message.system_message(self.rereading_prompt))
         return msgs
 
+    def attach_prompt_hashes(self, hashes: dict[str, str]) -> None:
+        """登记本次执行使用的提示词哈希（阶段 3.1）。
+
+        记入 Trace 后，事后能核对"这次执行用的是哪版提示词"——
+        提示词迭代是客服系统的高频操作，没有这个就说不清效果变化
+        到底来自哪次改动。
+        """
+        if hashes:
+            self.trace.prompt_hashes = dict(hashes)
+
     # -- think --------------------------------------------------------------
     async def think(self) -> bool:
         """非流式推理：调 LLM，判断是否要调工具。"""
@@ -361,6 +371,11 @@ class ToolCallAgent(ReActAgent):
         selection = self.skill_selector.select(user_input, context=context)
         self.skill_selection = selection
 
+        # 阶段 3.2：跨域信号写入执行状态（控制器据此决定是否切 Multi 模式）
+        self.execution.is_cross_domain = selection.is_cross_domain
+        self.execution.cross_domains = list(selection.rule_domains)
+        self.execution.suggested_mode = selection.suggested_mode
+
         self.trace.record(
             StepKind.SKILL_SELECTION,
             skill_name=selection.skill_name,
@@ -371,6 +386,11 @@ class ToolCallAgent(ReActAgent):
                 "matched_keywords": selection.matched_keywords[:8],
                 "candidates": selection.candidates[:8],
                 "llm_error": selection.llm_error,
+                # 阶段 3.2：reconcile 与跨域信号
+                "reconcile_note": selection.reconcile_note,
+                "rule_domains": list(selection.rule_domains),
+                "is_cross_domain": selection.is_cross_domain,
+                "suggested_mode": selection.suggested_mode,
             },
         )
 

@@ -52,8 +52,10 @@ from typing import Any, AsyncIterator
 
 from app.agent.context import execution_context
 from app.agent.customer_service_agent import CustomerServiceAgent
+from app.agent.factory import AgentFactory
 from app.agent.harness import AgentHarness, HarnessLimits
 from app.agent.task_store import AgentTaskStore
+from app.agent.trace import StepKind, hash_prompt
 from app.agent.trace_store import AgentTraceStore
 from app.schema import Message
 from app.tools.registry import DEFAULT_ROLE
@@ -135,13 +137,15 @@ class AgentRunner:
     ) -> None:
         """参数
             agent_factory: 构造 Agent 的工厂 ``() -> Agent``。
-                           默认构造 ``CustomerServiceAgent(role=default_role)``。
+                           默认走 `AgentFactory` 按配置装配。
             limits: Harness 执行上限。
             default_role: 默认角色（最低权限）。
         """
         self._agent_factory = agent_factory
         self.limits = limits
         self.default_role = default_role
+        # 阶段 3.1：默认 Agent 工厂（按配置装配工具/提示词/Skill）
+        self._default_factory = AgentFactory()
         # 活跃任务句柄：支持「用户主动终止」（进程内；多副本部署需换 Redis）
         self._active: dict[str, AgentHarness] = {}
 
@@ -163,10 +167,16 @@ class AgentRunner:
         self._persist_task(agent, status)
 
     def _build_agent(self, request: RunRequest):
-        """按请求构造 Agent。"""
+        """按请求构造 Agent。
+
+        阶段 3.1：走 `AgentFactory` 按配置装配（工具集 / 提示词 / Skill 都不再
+        硬编码在 `CustomerServiceAgent.__init__` 里）。
+
+        `agent_factory` 参数优先 —— 测试用它注入可控 Agent。
+        """
         if self._agent_factory is not None:
             return self._agent_factory()
-        return CustomerServiceAgent(role=request.role or self.default_role)
+        return self._default_factory.create(role=request.role or self.default_role)
 
     @staticmethod
     def _persist_trace(agent) -> None:
@@ -214,7 +224,7 @@ class AgentRunner:
             return
 
         try:
-            agent.memory_manager.persist_session(
+            results = agent.memory_manager.persist_session(
                 user_id,
                 conversation_id,
                 summary=result[:500],
@@ -222,6 +232,16 @@ class AgentRunner:
                 topics=[s.name for s in agent.execution.loaded_skills] or None,
                 importance=4 if agent.execution.tool_call_count else 3,
             )
+            # 阶段 3.3：治理结果记进 Trace —— "为什么这句话没被记住"可追溯
+            if results:
+                agent.trace.record(
+                    StepKind.MEMORY_PERSIST,
+                    extra={
+                        "results": [r.to_dict() for r in results],
+                        "accepted": sum(1 for r in results if r.accepted),
+                        "rejected": sum(1 for r in results if not r.accepted),
+                    },
+                )
         except Exception:  # pragma: no cover
             logger.exception("persist long-term memory failed user_id=%s", user_id)
 
@@ -296,6 +316,29 @@ class AgentRunner:
             logger.exception("save chat history failed conversation_id=%s", conversation_id)
             return False
 
+    def _attach_prompt_hashes(self, agent) -> None:
+        """把提示词哈希写进 Trace。
+
+        优先用 `AgentFactory` 的哈希（它知道用了哪几条提示词）；
+        Factory 不可用时退回按 Agent 实际持有的提示词内容现算 ——
+        保证"无论走哪条装配路径，Trace 里都有哈希"。
+        """
+        attach = getattr(agent, "attach_prompt_hashes", None)
+        if attach is None:
+            return
+        try:
+            hashes = self._default_factory.prompt_hashes()
+        except Exception:
+            logger.exception("read prompt hashes failed")
+            hashes = {}
+        if not hashes:
+            hashes = {
+                "system": hash_prompt(getattr(agent, "system_prompt", "")),
+                "next_step": hash_prompt(getattr(agent, "next_prompt", "")),
+                "rereading": hash_prompt(getattr(agent, "rereading_prompt", "")),
+            }
+        attach(hashes)
+
     # -- 对外 ---------------------------------------------------------------
     async def _run_events(self, request: RunRequest, sink: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
         """执行一次 Agent，产出统一事件流。
@@ -311,6 +354,8 @@ class AgentRunner:
         run_id = request.run_id or str(uuid.uuid4())
         agent = self._build_agent(request)
         sink["agent"] = agent
+        # 阶段 3.1：把提示词哈希记进 Trace（事后核对用的是哪版提示词）
+        self._attach_prompt_hashes(agent)
         agent.bind_context(
             conversation_id=request.conversation_id,
             user_id=request.user_id,

@@ -1,0 +1,41 @@
+name: order_after_sales
+description: 订单与售后咨询，处理下单查询、物流跟踪、退货退款、换货、投诉与转人工
+version: 1.0.0
+keywords:
+  - 订单
+  - 单号
+  - 下单
+  - 购买
+  - 物流
+  - 快递
+  - 运单
+  - 发货
+  - 收货
+  - 签收
+  - 配送
+  - 什么时候到
+  - 还没到
+  - 退货
+  - 退款
+  - 退钱
+  - 换货
+  - 换新
+  - 维修
+  - 售后
+  - 保修
+  - 投诉
+  - 差评
+  - 质量问题
+scenarios:
+  - order
+  - after_sales
+  - service
+tools:
+  - knowledge_base
+  - get_current_datetime
+  - ask_human
+  - terminate
+priority: 74
+knowledge_collection: rag_knowledge
+domain: order_after_sales
+enabled: true

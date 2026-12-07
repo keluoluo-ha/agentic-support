@@ -171,14 +171,29 @@ def selector():
 
 
 @pytest.mark.parametrize(("text", "expected"), [
+    # 阶段 3.2：客服 Skill 拆成账号账单 / 订单售后 / 商品咨询三个领域，
+    # 通用 customer_service 降为兜底。路由期望同步更新。
     ("我要转人工客服", "customer_service"),
-    ("我的订单要退款，怎么处理", "customer_service"),
-    ("我要投诉这个问题", "customer_service"),
+    ("我的订单要退款，怎么处理", "order_after_sales"),
+    ("我要投诉这个问题", "order_after_sales"),
+    ("登录不上密码忘了", "account_billing"),
+    ("怎么开发票", "account_billing"),
+    ("这个产品参数有什么区别", "product_inquiry"),
 ])
 def test_rule_channel_selects_expected_skill(selector, text, expected):
     selection = selector.select(text)
     assert selection.skill_name == expected
     assert selection.channel == "rule"
+
+
+def test_fallback_prefers_general_skill(selector):
+    """阶段 3.2：没有领域关键词时走通用兜底，而不是 priority 最高的领域 Skill。
+
+    "你好"只是打招呼，不该加载一整套售后规范。
+    """
+    selection = selector.select("你好")
+    assert selection.skill_name == "customer_service"
+    assert selection.channel == "default"
 
 
 def test_rule_channel_works_without_llm(selector):

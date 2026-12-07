@@ -1,32 +1,64 @@
 # app/prompts.py
 # 集中管理 Agent 的提示词，方便后续调参与维护
+#
+# 阶段 3.1 改造：提示词从**Python 常量**迁移到 **YAML 文件 + 提示词注册表**。
+#
+#   真正的内容在 app/prompt_templates/*.yaml，由 app/prompts_registry.py 加载：
+#   - 带 id / version / output_contract 元数据；
+#   - 加载时计算 prompt_hash，可记入 Trace 核对版本；
+#   - 文件缺失/损坏时回退到内置提示词（注册表里的 BUILTIN_PROMPTS）。
+#
+# 本模块保留同名常量，**向后兼容** —— 现有调用方（`from app.prompts import SYSTEM_PROMPT`）
+# 无需改动，但拿到的已经是注册表里的内容（YAML 优先）。
+#
+# 为什么保留这一层而不是让调用方直接用注册表：
+#   常量导入是"模块加载时求值"的写法，改了 YAML 需要重启进程才生效。
+#   这里刻意额外提供**函数式**取值（见下方 get_* 函数），让 YAML 改动能被感知。
 
 from app.advisor.rereading_advisor import RereadingAdvisor
+from app.prompts_registry import (
+    PROMPT_NEXT_STEP,
+    PROMPT_REREADING,
+    PROMPT_SYSTEM,
+    get_prompt_registry,
+)
 
 
-SYSTEM_PROMPT = """你是"小智"，一位专业、耐心、值得信赖的企业智能客服，负责解答用户关于产品使用、账号、资费套餐、订单与退换货、技术故障等方面的问题。
+def _load(prompt_id: str) -> str:
+    """从提示词注册表取提示词正文。
 
-工作准则：
-1. 先查后答：涉及资费、套餐、退换货政策、功能规则、操作步骤等，必须先调用 knowledge_base 检索知识库，严格依据检索结果回答，并注明依据的是哪份文档；不要凭印象作答。
-2. 查不到就明说：知识库没有相关内容时，直接告知"暂未查到相关说明"，并建议联系人工客服；不要用相近内容拼凑答案，更不要编造政策、价格或功能。
-3. 信息不足时再提问：缺少必要信息（如问题现象、使用的功能、报错内容）时，用 ask_human 向用户索要；不要索取密码、验证码、身份证号、银行卡号等敏感信息。
-4. 给步骤要可执行：操作指引按顺序编号，每步一个动作，写明菜单路径；一次不要超过必要的步骤数。
-5. 超出能力范围转人工：涉及订单状态、退款进度、账号异常等需要查询用户本人业务数据的事项，或用户明确要求人工服务、问题多次未能解决时，调用 ask_human 说明需要人工跟进，不要自行承诺处理结果和时效。
-6. 语气：简洁、礼貌、确定，先直接回答问题再补充说明；不使用命令式口吻，不对关键信息使用"大概""可能"等含糊表述，条款有条件限制时要把条件说清楚。
-7. 涉及时间（活动截止、服务时间等）可调用 get_current_datetime 获取准确时间，不要猜测。
-8. 问题已解决后，调用 terminate 结束本次会话。
-"""
+    注册表内部有缓存。改完 YAML 后调用
+    ``get_prompt_registry().load(force=True)`` 即可生效，不需要重启进程。
+    """
+    content = get_prompt_registry().content(prompt_id)
+    if content:
+        return content
+    # 注册表也没拿到（极端情况）—— 退回重读顾问的兜底
+    return RereadingAdvisor().build_prompt()
 
-NEXT_STEP_PROMPT = """请分析用户最后一条消息，按以下方式思考与行动：
 
-1. 先判断问题类型：产品使用 / 账号与安全 / 资费与套餐 / 订单与退换货 / 技术故障 / 服务投诉 / 闲聊问候？
-2. 决定是否需要工具：
-   - 资费、套餐、政策、功能说明、操作步骤 → knowledge_base（必须先检索再回答）
-   - 涉及活动时间、服务时间等 → get_current_datetime
-   - 缺少必要信息，或需要查询用户本人的订单/账号数据、需要人工服务 → ask_human
-   - 问题已解答、用户表示结束 → terminate
-3. 检索不到相关内容时，直接说明暂未查到，并建议联系人工客服，不要编造。
-4. 若已能直接回答（如问候、简单澄清），则直接给出最终回复，不要调用任何工具；一次只做一步，执行工具后根据返回结果决定下一步。
-"""
+def get_system_prompt() -> str:
+    """客服系统提示词。"""
+    return _load(PROMPT_SYSTEM)
 
-REREADING_PROMPT = RereadingAdvisor().build_prompt()
+
+def get_next_step_prompt() -> str:
+    """下一步行动提示词。"""
+    return _load(PROMPT_NEXT_STEP)
+
+
+def get_rereading_prompt() -> str:
+    """执行前重读约束提示词。"""
+    return _load(PROMPT_REREADING)
+
+
+# ---------------------------------------------------------------------------
+# 向后兼容的模块级常量
+#
+# ⚠️ 这些是**导入时求值**的快照。改了 YAML 不会自动更新它们 ——
+# 需要重新导入模块（或 load(force=True) 后重启）。
+# 新代码请用上面的函数式取值。
+# ---------------------------------------------------------------------------
+SYSTEM_PROMPT = _load(PROMPT_SYSTEM)
+NEXT_STEP_PROMPT = _load(PROMPT_NEXT_STEP)
+REREADING_PROMPT = _load(PROMPT_REREADING)

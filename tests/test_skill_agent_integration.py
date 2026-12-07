@@ -42,8 +42,9 @@ async def test_skill_is_selected_and_recorded():
     assert StepKind.SKILL_SELECTION in kinds
 
     # 统一执行状态里记录了已加载 Skill
-    assert [s.name for s in agent.execution.loaded_skills] == ["customer_service"]
-    assert agent.trace.selected_skills == ["customer_service"]
+    # 阶段 3.2：退款属于「订单售后」域，不再落到通用 customer_service
+    assert [s.name for s in agent.execution.loaded_skills] == ["order_after_sales"]
+    assert agent.trace.selected_skills == ["order_after_sales"]
 
 
 def _message_parts(messages) -> list[tuple[str, str]]:
@@ -74,7 +75,8 @@ async def test_skill_instructions_are_injected_into_prompt():
     # instructions.md 的特征内容应出现
     joined = "\n".join(system_contents)
     assert "当前生效技能" in joined
-    assert "customer_service" in joined
+    # 阶段 3.2：修改密码属于「账号与账单」域
+    assert "account_billing" in joined
 
 
 @pytest.mark.asyncio
