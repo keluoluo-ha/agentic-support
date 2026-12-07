@@ -12,21 +12,20 @@ from pathlib import Path
 import pytest
 
 from app.agent.exceptions import ToolNotFoundError, ToolPermissionError
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.tools.DateTimeTool import DateTimeTool
 from app.tools.FileOperationTool import FileOperationTool
 from app.tools.PDFGenerationTool import PDFGenerationTool
 from app.tools.RAGSearchTool import RAGSearchTool
 from app.tools.ResourceDownloadTool import ResourceDownloadTool
 from app.tools.TerminateTool import TerminateTool
-from app.tools.TerminalOperationTool import TerminalOperationTool
 from app.tools.WebSearchTool import WebSearchTool
 from app.tools.registry import (
     DEFAULT_ROLE,
-    ROLE_DEVELOPER,
-    ROLE_MEMBER,
+    ROLE_ADMIN,
+    ROLE_AGENT,
+    ROLE_CUSTOMER,
     ROLE_TOOLS,
-    ROLE_VISITOR,
     ToolMetadata,
     ToolRegistry,
     role_at_least,
@@ -43,7 +42,6 @@ def build_tools():
         FileOperationTool(),
         PDFGenerationTool(),
         ResourceDownloadTool(),
-        TerminalOperationTool(),
     )
 
 
@@ -52,11 +50,10 @@ def build_tools():
 # ---------------------------------------------------------------------------
 
 def test_registry_registers_tool_with_default_metadata():
-    registry = ToolRegistry([DateTimeTool(), TerminalOperationTool()])
+    registry = ToolRegistry([DateTimeTool(), ResourceDownloadTool()])
     assert len(registry) == 2
     assert registry.has("get_current_datetime")
-    assert registry.metadata("terminal").risk == "high"
-    assert registry.metadata("terminal").read_only is False
+    assert registry.metadata("resource_download").read_only is False
     assert registry.metadata("get_current_datetime").read_only is True
 
 
@@ -74,76 +71,80 @@ def test_registry_rejects_tool_without_name():
 
 
 def test_role_at_least():
-    assert role_at_least(ROLE_DEVELOPER, ROLE_MEMBER)
-    assert role_at_least(ROLE_MEMBER, ROLE_MEMBER)
-    assert not role_at_least(ROLE_VISITOR, ROLE_MEMBER)
-    assert not role_at_least(ROLE_MEMBER, ROLE_DEVELOPER)
+    assert role_at_least(ROLE_ADMIN, ROLE_AGENT)
+    assert role_at_least(ROLE_AGENT, ROLE_AGENT)
+    assert not role_at_least(ROLE_CUSTOMER, ROLE_AGENT)
+    assert not role_at_least(ROLE_AGENT, ROLE_ADMIN)
 
 
 # ---------------------------------------------------------------------------
 # 角色权限
 # ---------------------------------------------------------------------------
 
-def test_visitor_cannot_see_write_or_exec_tools():
+def test_customer_cannot_see_write_tools():
     tools = build_tools()
-    tools.set_role(ROLE_VISITOR)
+    tools.set_role(ROLE_CUSTOMER)
     visible = {t.name for t in tools.visible_tools}
     assert "file_operation" not in visible
     assert "pdf_generate" not in visible
     assert "resource_download" not in visible
-    assert "terminal" not in visible
     # 只读工具可见
     assert "web_search" in visible
     assert "knowledge_base" in visible
 
 
-def test_member_can_write_but_not_execute_commands():
+def test_agent_can_write_files():
     tools = build_tools()
-    tools.set_role(ROLE_MEMBER)
+    tools.set_role(ROLE_AGENT)
     visible = {t.name for t in tools.visible_tools}
     assert "file_operation" in visible
     assert "pdf_generate" in visible
-    assert "terminal" not in visible
 
 
-def test_developer_can_use_all_tools():
+def test_admin_can_use_all_tools():
     tools = build_tools()
-    tools.set_role(ROLE_DEVELOPER)
+    tools.set_role(ROLE_ADMIN)
     visible = {t.name for t in tools.visible_tools}
-    assert "terminal" in visible
     assert "file_operation" in visible
+    assert "pdf_generate" in visible
+
+
+def test_terminal_tool_fully_removed():
+    """terminal 工具在客服场景彻底移除：不在任何角色的可见集合里。"""
+    for role in (ROLE_CUSTOMER, ROLE_AGENT, ROLE_ADMIN):
+        tools = build_tools()
+        tools.set_role(role)
+        assert "terminal" not in {t.name for t in tools.visible_tools}
+        assert "terminal" not in {p["name"] for p in tools.to_params()}
 
 
 def test_to_params_only_exposes_visible_tools():
     """关键：越权工具不能出现在给模型的 function calling 参数里。"""
     tools = build_tools()
-    tools.set_role(ROLE_VISITOR)
+    tools.set_role(ROLE_CUSTOMER)
     names = {p["name"] for p in tools.to_params()}
-    assert "terminal" not in names
     assert "file_operation" not in names
     assert "web_search" in names
 
 
-def test_member_to_params_includes_file_tools():
+def test_agent_to_params_includes_file_tools():
     tools = build_tools()
-    tools.set_role(ROLE_MEMBER)
+    tools.set_role(ROLE_AGENT)
     names = {p["name"] for p in tools.to_params()}
     assert "file_operation" in names
-    assert "terminal" not in names
 
 
 def test_denied_tools_listed():
     tools = build_tools()
-    tools.set_role(ROLE_VISITOR)
+    tools.set_role(ROLE_CUSTOMER)
     denied = tools.denied_tools
-    assert "terminal" in denied
     assert "file_operation" in denied
     assert "web_search" not in denied
 
 
-def test_default_role_is_member():
+def test_default_role_is_customer():
     tools = build_tools()
-    assert tools.role == DEFAULT_ROLE == ROLE_MEMBER
+    assert tools.role == DEFAULT_ROLE == ROLE_CUSTOMER
 
 
 def test_role_tool_table_covers_all_registered_tools():
@@ -171,49 +172,56 @@ async def test_execute_unknown_tool_raises_tool_not_found():
 async def test_execute_denied_tool_raises_permission_error():
     """模型幻觉出越权工具名时，执行侧必须拦截。"""
     tools = build_tools()
-    tools.set_role(ROLE_VISITOR)
+    tools.set_role(ROLE_CUSTOMER)
     with pytest.raises(ToolPermissionError):
-        await tools.execute("terminal", {"command": "echo hi"})
+        await tools.execute("file_operation", {"action": "read", "path": "note.txt"})
 
 
 @pytest.mark.asyncio
 async def test_execute_visible_tool_succeeds():
     tools = build_tools()
-    tools.set_role(ROLE_DEVELOPER)
+    tools.set_role(ROLE_ADMIN)
     result = await tools.execute("get_current_datetime", {})
     assert result
 
 
 # ---------------------------------------------------------------------------
-# SupportAgent 角色接入
+# CustomerServiceAgent 角色接入
 # ---------------------------------------------------------------------------
 
-def test_support_agent_default_role_member():
-    agent = SupportAgent()
-    assert agent.available_tools.role == ROLE_MEMBER
-    names = {p["name"] for p in agent.available_tools.to_params()}
-    assert "file_operation" in names
-    assert "terminal" not in names
-
-
-def test_support_agent_visitor_role_hides_write_tools():
-    agent = SupportAgent(role=ROLE_VISITOR)
+def test_customer_service_agent_default_role_customer():
+    agent = CustomerServiceAgent()
+    assert agent.available_tools.role == ROLE_CUSTOMER
     names = {p["name"] for p in agent.available_tools.to_params()}
     assert "file_operation" not in names
-    assert "terminal" not in names
 
 
-def test_support_agent_developer_role_has_terminal():
-    agent = SupportAgent(role=ROLE_DEVELOPER)
+def test_customer_service_agent_customer_role_hides_write_tools():
+    agent = CustomerServiceAgent(role=ROLE_CUSTOMER)
     names = {p["name"] for p in agent.available_tools.to_params()}
-    assert "terminal" in names
+    assert "file_operation" not in names
+    assert "pdf_generate" not in names
 
 
-def test_support_agent_role_can_switch_at_runtime():
-    agent = SupportAgent(role=ROLE_VISITOR)
-    agent.available_tools.set_role(ROLE_DEVELOPER)
+def test_customer_service_agent_agent_role_has_file_tools():
+    agent = CustomerServiceAgent(role=ROLE_AGENT)
     names = {p["name"] for p in agent.available_tools.to_params()}
-    assert "terminal" in names
+    assert "file_operation" in names
+
+
+def test_customer_service_agent_never_exposes_terminal():
+    """terminal 工具已从客服场景移除，任何角色都看不到。"""
+    for role in (ROLE_CUSTOMER, ROLE_AGENT, ROLE_ADMIN):
+        agent = CustomerServiceAgent(role=role)
+        names = {p["name"] for p in agent.available_tools.to_params()}
+        assert "terminal" not in names
+
+
+def test_customer_service_agent_role_can_switch_at_runtime():
+    agent = CustomerServiceAgent(role=ROLE_CUSTOMER)
+    agent.available_tools.set_role(ROLE_AGENT)
+    names = {p["name"] for p in agent.available_tools.to_params()}
+    assert "file_operation" in names
 
 
 # ---------------------------------------------------------------------------

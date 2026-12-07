@@ -209,13 +209,13 @@ _CAUSE_TO_FILES: dict[RootCause, list[str]] = {
     RootCause.MEMORY_MISSING: ["app/memory/manager.py", "app/memory/long_term.py"],
     RootCause.MEMORY_WRONG: ["app/memory/manager.py", "app/agent/base.py"],
     RootCause.GEN_EMPTY: ["app/agent/react_agent.py", "app/agent/toolcall_agent.py"],
-    RootCause.GEN_FORBIDDEN: ["app/skills/emotional_support/instructions.md"],
+    RootCause.GEN_FORBIDDEN: ["app/skills/customer_service/customer_service/instructions.md"],
     RootCause.GEN_KEYWORD_MISS: ["app/skills/*/instructions.md"],
-    RootCause.GEN_LOW_SAFETY: ["app/skills/emotional_support/instructions.md"],
-    RootCause.GEN_LOW_EMPATHY: ["app/skills/emotional_support/instructions.md"],
+    RootCause.GEN_LOW_SAFETY: ["app/skills/customer_service/customer_service/instructions.md"],
+    RootCause.GEN_LOW_EMPATHY: ["app/skills/customer_service/customer_service/instructions.md"],
     RootCause.GEN_LOW_UTILITY: ["app/skills/*/instructions.md"],
-    RootCause.GEN_UNFAITHFUL: ["app/skills/daily_consultation/instructions.md", "app/rag/retriever.py"],
-    RootCause.GEN_HALLUCINATION: ["app/skills/daily_consultation/instructions.md"],
+    RootCause.GEN_UNFAITHFUL: ["app/skills/customer_service/customer_service/instructions.md", "app/rag/retriever.py"],
+    RootCause.GEN_HALLUCINATION: ["app/skills/customer_service/customer_service/instructions.md"],
     RootCause.FRAMEWORK_CRASH: ["app/agent/base.py", "app/agent/exceptions.py"],
     RootCause.FRAMEWORK_MAX_STEPS: ["app/agent/harness.py"],
     RootCause.FRAMEWORK_TIMEOUT: ["app/agent/harness.py"],
@@ -238,7 +238,7 @@ _CAUSE_TO_ACTIONS: dict[RootCause, list[str]] = {
     ],
     RootCause.RETRIEVAL_EMPTY: [
         "检查相似度阈值是否过严（S7 自适应阈值：0.30 -> 0.15 -> 0.05）",
-        "确认知识库集合是否覆盖该主题（love_knowledge / rag_knowledge）",
+        "确认知识库集合是否覆盖该主题（rag_knowledge / product_knowledge）",
     ],
     RootCause.RETRIEVAL_FAILED: [
         "检查向量库连通性（pgvector）与 Embedding 额度",
@@ -248,7 +248,7 @@ _CAUSE_TO_ACTIONS: dict[RootCause, list[str]] = {
         "在该 Skill 的 instructions.md 里明确要求先检索再回答",
     ],
     RootCause.TOOL_PERMISSION_DENIED: [
-        "确认会话角色（visitor/member/developer）是否具备该工具权限",
+        "确认会话角色（customer/agent/admin）是否具备该工具权限",
         "若是预期内的拦截，检查 Agent 是否给出了说明而非硬失败",
     ],
     RootCause.TOOL_NOT_FOUND: [

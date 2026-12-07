@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS agent_trace (
     task_id             VARCHAR(64)  NOT NULL COMMENT '任务唯一ID',
     conversation_id     VARCHAR(255) NULL,
     user_id             VARCHAR(255) NULL,
-    agent_name          VARCHAR(64)  NOT NULL DEFAULT 'SupportAgent',
+    agent_name          VARCHAR(64)  NOT NULL DEFAULT 'CustomerServiceAgent',
     status              VARCHAR(32)  NOT NULL DEFAULT 'RUNNING',
     skill_names         TEXT         NULL COMMENT '本次加载的Skill，逗号分隔',
     step_count          INT          NOT NULL DEFAULT 0,

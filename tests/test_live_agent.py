@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.agent.trace import StepKind
 
 pytestmark = pytest.mark.live_llm
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.live_llm
 @pytest.mark.asyncio
 async def test_live_agent_simple_conversation():
     """真实模型：普通情感交流（不触发工具）。"""
-    agent = SupportAgent()
+    agent = CustomerServiceAgent()
     agent.max_steps = 4
     answer = await agent.run("我最近有点焦虑，总觉得自己做得不够好，怎么办？")
 
@@ -36,7 +36,7 @@ async def test_live_agent_simple_conversation():
 @pytest.mark.asyncio
 async def test_live_agent_tool_call_and_trace():
     """真实模型：应触发工具调用（时间工具），并产生 TOOL_CALL 轨迹。"""
-    agent = SupportAgent()
+    agent = CustomerServiceAgent()
     agent.max_steps = 5
     answer = await agent.run("现在几点了？")
 
@@ -52,7 +52,7 @@ async def test_live_agent_tool_call_and_trace():
 @pytest.mark.asyncio
 async def test_live_agent_stream_events():
     """真实模型：SSE 事件协议（前端依赖），必须仍是 text / done。"""
-    agent = SupportAgent()
+    agent = CustomerServiceAgent()
     events = []
     async for event in agent.run_stream("用一句话安慰一下刚失恋的朋友"):
         events.append(event["type"])
@@ -65,7 +65,7 @@ async def test_live_agent_stream_events():
 @pytest.mark.asyncio
 async def test_live_trace_is_serializable():
     """真实模型：Trace 必须能完整 JSON 序列化（评测系统要读它）。"""
-    agent = SupportAgent()
+    agent = CustomerServiceAgent()
     agent.max_steps = 3
     await agent.run("我该怎样面对我的情绪？")
     data = json.loads(agent.trace.to_json())

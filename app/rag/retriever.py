@@ -1,6 +1,6 @@
 """统一检索层（第七阶段 7.1）。
 
-第一阶段审查发现的问题：项目里有**三套**各写各的检索逻辑：
+原项目里有**三套**各写各的检索逻辑：
 
 1. `app/rag/love_rag.py` —— 只负责建索引 + 拿 store，本身不检索；
 2. `app/rag/love_eval.py` —— 自己实现了一个 `StatusThresholdRetriever`（带阈值 + status 过滤），
@@ -10,19 +10,27 @@
 
 后果：
 - 生产链路（`RAGSearchTool`）用的检索质量**低于**离线评测测的那套 —— 评测结论不可信；
-- `relationship_advice` Skill 明确要求"标注来源"，但检索结果根本没有来源标记；
 - 改检索策略要改三处。
 
 本模块把三者收敛成**一个检索入口** `UnifiedRetriever`：
 
     query
-      -> 多集合检索（love_knowledge + rag_knowledge）
+      -> 检索（当前仅 `rag_knowledge` 客服知识集合）
       -> 自适应相似度阈值（低于阈值 -> 无高分则放宽，避免"该答却拒答"）
-      -> 去重（内容指纹 + 跨集合去重）
+      -> 去重（内容指纹）
       -> 引用格式化（带 source/section 的可引用文本）
       -> RetrievalResult
 
-**自适应阈值**（用户已确认）：
+2026-12 改造说明
+----------------
+- 情感知识库（`love_knowledge` 集合 / `love_rag.py` / `love_eval.py` /
+  `love_docs/`）**已整体移除**；
+- 过滤维度由 `status`（单身/恋爱/已婚）改为 `category`
+  （售后政策 / 产品说明 / 产品常见问题），语义更贴合客服场景；
+- 仍保留"多集合"扩展能力：后续新增商品知识集合时只需在
+  `COLLECTION_LABELS` 与 `_default_stores` 里登记即可。
+
+**自适应阈值**：
 - 先用严格阈值（默认 0.30 相似度）；
 - 若一个都没命中，放宽到宽松阈值（默认 0.15）再试一次；
 - 记录用了哪档，便于评测归因。
@@ -52,8 +60,8 @@ ABSOLUTE_MIN_SIMILARITY = 0.05
 
 # 集合名 -> 中文名（用于引用标注）
 COLLECTION_LABELS: dict[str, str] = {
-    "love_knowledge": "恋爱知识库",
-    "rag_knowledge": "产品知识库",
+    "rag_knowledge": "客服知识库",
+    "product_knowledge": "商品知识库",
 }
 
 
@@ -87,7 +95,7 @@ class RetrievedDoc:
     collection: str = ""
     source: str = ""                  # 来源文件名
     section: int | None = None        # 文档小节序号
-    status: str | None = None         # 用户状态（单身/恋爱/已婚）
+    category: str | None = None       # 知识分类（售后政策/产品说明/产品常见问题）
     metadata: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -112,7 +120,7 @@ class RetrievedDoc:
             "collection": self.collection,
             "source": self.source,
             "section": self.section,
-            "status": self.status,
+            "category": self.category,
             "citation": self.citation,
             "chars": len(self.content),
             "preview": self.content[:120],
@@ -165,7 +173,7 @@ class UnifiedRetriever:
         strict_threshold: float = STRICT_SIMILARITY_THRESHOLD,
         relaxed_threshold: float = RELAXED_SIMILARITY_THRESHOLD,
         absolute_min: float = ABSOLUTE_MIN_SIMILARITY,
-        status_filter: str | None = None,
+        category_filter: str | None = None,
         deduplicate: bool = True,
         include_citations: bool = True,
     ) -> None:
@@ -175,7 +183,7 @@ class UnifiedRetriever:
             top_k: 每个集合取多少条（去重后总量可能更多）
             strict_threshold: 严格档相似度阈值
             relaxed_threshold: 宽松档相似度阈值
-            status_filter: 按用户状态过滤（单身/恋爱/已婚），None 不过滤
+            category_filter: 按知识分类过滤（售后政策/产品说明/产品常见问题），None 不过滤
             deduplicate: 是否去重
             include_citations: 是否在格式化输出里带引用标注
         """
@@ -184,20 +192,18 @@ class UnifiedRetriever:
         self.strict_threshold = strict_threshold
         self.relaxed_threshold = relaxed_threshold
         self.absolute_min = absolute_min
-        self.status_filter = status_filter
+        self.category_filter = category_filter
         self.deduplicate = deduplicate
         self.include_citations = include_citations
 
     # -- 集合装载 -----------------------------------------------------------
     def _default_stores(self) -> dict[str, VectorStoreLike]:
-        """默认集合：两个都接（用户已确认）。"""
-        stores: dict[str, VectorStoreLike] = {}
-        try:
-            from app.rag.love_rag import get_love_vector_store
+        """默认集合：只接客服知识集合 `rag_knowledge`。
 
-            stores["love_knowledge"] = get_love_vector_store()
-        except Exception:
-            logger.exception("load love_knowledge store failed")
+        2026-12：情感集合 `love_knowledge` 已移除。
+        后续新增商品知识集合时，在此登记即可（多集合检索能力保留）。
+        """
+        stores: dict[str, VectorStoreLike] = {}
         try:
             from app.rag.vector_store import get_vector_store
 
@@ -217,7 +223,7 @@ class UnifiedRetriever:
         query: str,
         *,
         top_k: int | None = None,
-        status_filter: str | None = ...,   # type: ignore[assignment]
+        category_filter: str | None = ...,   # type: ignore[assignment]
         strict_threshold: float | None = None,
     ) -> RetrievalResult:
         """检索。
@@ -225,7 +231,7 @@ class UnifiedRetriever:
         流程：多集合检索 -> 阈值（自适应）-> 去重 -> 排序。
         """
         k = top_k or self.top_k
-        status = self.status_filter if status_filter is ... else status_filter
+        category = self.category_filter if category_filter is ... else category_filter
         strict = self.strict_threshold if strict_threshold is None else strict_threshold
 
         result = RetrievalResult(query=query)
@@ -243,7 +249,7 @@ class UnifiedRetriever:
         candidates: list[RetrievedDoc] = []
         for collection, store in stores.items():
             try:
-                candidates.extend(self._search_one(store, collection, query, k, status))
+                candidates.extend(self._search_one(store, collection, query, k, category))
             except Exception as exc:
                 logger.warning("rag search failed collection=%s: %s", collection, exc)
                 result.error = f"{collection}: {exc}"
@@ -289,10 +295,10 @@ class UnifiedRetriever:
         collection: str,
         query: str,
         k: int,
-        status: str | None,
+        category: str | None,
     ) -> list[RetrievedDoc]:
         """在单个集合里检索。"""
-        filter_dict = {"status": status} if status else None
+        filter_dict = {"category": category} if category else None
         raw = store.similarity_search_with_score(query, k=k, filter=filter_dict)
 
         docs: list[RetrievedDoc] = []
@@ -307,7 +313,7 @@ class UnifiedRetriever:
                 collection=collection,
                 source=str(metadata.get("source", "") or ""),
                 section=metadata.get("section"),
-                status=metadata.get("status"),
+                category=metadata.get("category"),
                 metadata=metadata,
             ))
         return docs

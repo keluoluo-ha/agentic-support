@@ -40,7 +40,7 @@ class AgentTraceRecord(Base):
     task_id: Mapped[str] = mapped_column(String(64), nullable=False, comment="任务唯一ID")
     conversation_id: Mapped[str | None] = mapped_column(String(255), index=True)
     user_id: Mapped[str | None] = mapped_column(String(255), index=True)
-    agent_name: Mapped[str] = mapped_column(String(64), nullable=False, default="SupportAgent")
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False, default="CustomerServiceAgent")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="RUNNING")
     skill_names: Mapped[str | None] = mapped_column(Text, comment="本次加载的Skill，逗号分隔")
     session_role: Mapped[str | None] = mapped_column(String(32), comment="会话角色（visitor/member/developer）")

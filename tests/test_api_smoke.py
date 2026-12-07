@@ -1,6 +1,6 @@
 """S2 冒烟：启动 FastAPI，用 TestClient 验证 SSE 协议与轨迹接口。
 
-不调用真实模型：用 monkeypatch 替换 SupportAgent 的 LLM，避免付费调用。
+不调用真实模型：用 monkeypatch 替换 CustomerServiceAgent 的 LLM，避免付费调用。
 """
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.main import app
 from tests.fakes import FakeLLM
 
 
-class ScriptedSupportAgent(SupportAgent):
-    """用 FakeLLM 替换真实模型的 SupportAgent。"""
+class ScriptedCustomerServiceAgent(CustomerServiceAgent):
+    """用 FakeLLM 替换真实模型的 CustomerServiceAgent。"""
 
     def __init__(self, scripts, **kwargs):
         super().__init__(**kwargs)
@@ -27,7 +27,7 @@ def client(monkeypatch):
     import app.controller.manus_controller as mc
 
     monkeypatch.setattr(
-        mc, "SupportAgent", lambda **kwargs: ScriptedSupportAgent(["你好呀，很高兴见到你。"], **kwargs)
+        mc, "CustomerServiceAgent", lambda **kwargs: ScriptedCustomerServiceAgent(["你好呀，很高兴见到你。"], **kwargs)
     )
     return TestClient(app)
 

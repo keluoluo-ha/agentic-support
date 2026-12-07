@@ -44,7 +44,7 @@ class AgentTask(Base):
     task_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, comment="任务唯一ID")
     conversation_id: Mapped[str | None] = mapped_column(String(255))
     user_id: Mapped[str | None] = mapped_column(String(255))
-    agent_name: Mapped[str] = mapped_column(String(64), nullable=False, default="SupportAgent")
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False, default="CustomerServiceAgent")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default=STATUS_CREATED)
     current_step: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

@@ -6,12 +6,12 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.main import app
 from tests.fakes import FakeLLM
 
 
-class ScriptedSupportAgent(SupportAgent):
+class ScriptedCustomerServiceAgent(CustomerServiceAgent):
     def __init__(self, scripts, **kwargs):
         super().__init__(**kwargs)
         self.llm = FakeLLM(scripts)
@@ -21,8 +21,13 @@ class ScriptedSupportAgent(SupportAgent):
 def client(monkeypatch):
     import app.controller.manus_controller as mc
 
+    # "我要退款" 会命中客服 Skill 的规则通道（关键词「退款」），
+    # 不会额外消耗一次 LLM 择优调用，因此脚本只有一条正式回答。
     monkeypatch.setattr(
-        mc, "SupportAgent", lambda **kwargs: ScriptedSupportAgent(["这是一次有意义的咨询结论。"], **kwargs)
+        mc, "CustomerServiceAgent",
+        lambda **kwargs: ScriptedCustomerServiceAgent(
+            ["这是一次有意义的咨询结论。"], **kwargs
+        ),
     )
     return TestClient(app)
 
@@ -42,7 +47,7 @@ def cleanup(user_id):
 
 def test_session_persists_summary(client, user_id):
     with client.stream("GET", "/api/ai/manus/chat",
-                       params={"message": "我很难过", "chatId": "c-mem", "userId": user_id}) as resp:
+                       params={"message": "我要退款", "chatId": "c-mem", "userId": user_id}) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
     assert "event: done" in body
 
@@ -55,7 +60,7 @@ def test_session_persists_summary(client, user_id):
 
 def test_session_without_user_id_persists_nothing(client):
     with client.stream("GET", "/api/ai/manus/chat",
-                       params={"message": "我很难过", "chatId": "c-mem-2"}) as resp:
+                       params={"message": "我要退款", "chatId": "c-mem-2"}) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
     assert "event: done" in body
 

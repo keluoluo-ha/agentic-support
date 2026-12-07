@@ -1,11 +1,7 @@
-"""知识库检索工具（第七阶段：接入统一检索层）。
+"""知识库检索工具（接入统一检索层）。
 
-第一阶段审查发现的问题：本工具用的是**完全独立的一套检索逻辑**
-（`MultiQueryRetriever` + k=3），没有阈值、没有去重、没有 status 过滤、
-没有引用格式 —— 检索质量低于离线评测测的那套，导致评测结论不可信。
-
-现在改为走统一检索层 `UnifiedRetriever`：
-- 多集合（love_knowledge + rag_knowledge）
+统一检索层 `UnifiedRetriever` 提供：
+- 客服知识集合检索（`rag_knowledge`）
 - 自适应相似度阈值
 - 内容去重
 - 带引用标注的输出（Skill 要求"标注来源"）
@@ -14,6 +10,12 @@
 原实现 `resp.output["embeddings"]` 会抛
 `TypeError: 'NoneType' object is not subscriptable` —— 错误信息完全误导
 （看起来像代码 bug，实际是账号问题）。
+
+2026-12 改造说明
+----------------
+- 描述由"恋爱指导（单身脱单/恋爱相处/已婚经营）"改为客服语义；
+- 参数 `status`（单身/恋爱/已婚）改为 `category`
+  （可选分类过滤：售后政策 / 产品说明 / 产品常见问题）。
 """
 from __future__ import annotations
 
@@ -29,9 +31,9 @@ logger = logging.getLogger(__name__)
 
 class RAGSearchInput(BaseModel):
     query: str = Field(description="搜索关键词或问题")
-    status: str | None = Field(
+    category: str | None = Field(
         default=None,
-        description="用户状态过滤：单身/恋爱/已婚。留空则不过滤。",
+        description="知识分类过滤：售后政策 / 产品说明 / 产品常见问题。留空则不过滤。",
     )
     top_k: int = Field(default=3, ge=1, le=10, description="返回条数")
 
@@ -39,7 +41,7 @@ class RAGSearchInput(BaseModel):
 class RAGSearchTool(BaseTool):
     name: str = "knowledge_base"
     description: str = (
-        "搜索知识库，查询恋爱指导（单身脱单/恋爱相处/已婚经营）与产品服务说明。"
+        "搜索客服知识库，查询产品说明、资费套餐、账号安全、退换货政策与故障排查方法。"
         "返回内容带来源标注，可直接引用"
     )
     args_schema: type[BaseModel] = RAGSearchInput
@@ -52,8 +54,8 @@ class RAGSearchTool(BaseTool):
     def retriever(self) -> UnifiedRetriever:
         return self._retriever or get_retriever()
 
-    def _run(self, query: str, status: str | None = None, top_k: int = 3) -> str:
-        result = self.retriever.retrieve(query, top_k=top_k, status_filter=status)
+    def _run(self, query: str, category: str | None = None, top_k: int = 3) -> str:
+        result = self.retriever.retrieve(query, top_k=top_k, category_filter=category)
 
         if result.error and result.is_empty:
             return f"[知识库检索失败] {result.error}。请改用其它方式回答，不要编造内容。"
@@ -74,5 +76,5 @@ class RAGSearchTool(BaseTool):
             )
         return f"{formatted}{relaxed_hint}"
 
-    async def _arun(self, query: str, status: str | None = None, top_k: int = 3) -> str:
-        return self._run(query, status, top_k)
+    async def _arun(self, query: str, category: str | None = None, top_k: int = 3) -> str:
+        return self._run(query, category, top_k)

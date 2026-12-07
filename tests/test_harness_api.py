@@ -13,12 +13,12 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.main import app
 from tests.fakes import FakeLLM
 
 
-class ScriptedSupportAgent(SupportAgent):
+class ScriptedCustomerServiceAgent(CustomerServiceAgent):
     def __init__(self, scripts, **kwargs):
         super().__init__(**kwargs)
         self.llm = FakeLLM(scripts)
@@ -29,7 +29,7 @@ def client(monkeypatch):
     import app.controller.manus_controller as mc
 
     monkeypatch.setattr(
-        mc, "SupportAgent", lambda **kwargs: ScriptedSupportAgent(["你好呀，很高兴见到你。"], **kwargs)
+        mc, "CustomerServiceAgent", lambda **kwargs: ScriptedCustomerServiceAgent(["你好呀，很高兴见到你。"], **kwargs)
     )
     return TestClient(app)
 

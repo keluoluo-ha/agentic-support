@@ -35,10 +35,9 @@ def test_save_summary(store, user_id):
     memory_id = store.save_summary(
         user_id,
         "conv-1",
-        "用户因异地恋问题寻求帮助，已给出沟通建议",
-        key_points=["异地", "沟通不足"],
-        topics=["异地恋"],
-        emotion_tags=["焦虑"],
+        "客户咨询订单退款流程后已建单跟进",
+        key_points=["订单", "退款流程"],
+        topics=["售后"],
         importance=4,
     )
     assert memory_id is not None
@@ -47,10 +46,9 @@ def test_save_summary(store, user_id):
     assert len(recalled.summaries) == 1
     summary = recalled.summaries[0]
     assert summary["conversation_id"] == "conv-1"
-    assert "异地恋" in summary["summary"]
-    assert summary["key_points"] == ["异地", "沟通不足"]
-    assert summary["topics"] == ["异地恋"]
-    assert summary["emotion_tags"] == ["焦虑"]
+    assert "订单退款流程" in summary["summary"]
+    assert summary["key_points"] == ["订单", "退款流程"]
+    assert summary["topics"] == ["售后"]
     assert summary["importance"] == 4
 
 
@@ -113,39 +111,33 @@ def test_recall_empty_for_unknown_user(store):
 
 
 def test_recall_includes_profile(store, user_id):
-    """画像（EmotionProfile）应被一起召回。"""
-    from sqlalchemy import select
+    """画像由可插拔 Profile Provider 提供（默认为空）。"""
+    from app.memory.profile_provider import StaticProfileProvider
 
-    from app.db.models import EmotionProfile
-    from app.db.session import SessionLocal
-
-    with SessionLocal() as db:
-        db.add(EmotionProfile(
-            user_id=user_id,
-            current_emotion_score=32,
-            emotion_tags="焦虑,孤独",
-            problem_topics="异地恋,沟通",
-            emotion_trend="IMPROVING",
-            pressure_level="HIGH",
-            risk_level="LOW",
-            consultation_count=3,
-        ))
-        db.commit()
+    provider = StaticProfileProvider({
+        user_id: {"membership_level": "金卡", "ticket_count": 3},
+    })
+    store.set_profile_provider(provider)
 
     recalled = store.recall(user_id)
     assert recalled.profile
-    assert recalled.profile["emotion_score"] == 32
-    assert recalled.profile["emotion_tags"] == ["焦虑", "孤独"]
-    assert recalled.profile["emotion_trend"] == "IMPROVING"
+    assert recalled.profile["membership_level"] == "金卡"
+    assert recalled.profile["ticket_count"] == 3
+
+
+def test_default_profile_provider_returns_empty(store, user_id):
+    """默认 Provider 不提供任何画像（阶段 1 未接 CRM）。"""
+    recalled = store.recall(user_id)
+    assert recalled.profile == {}
 
 
 def test_build_context_renders(store, user_id):
-    store.save_summary(user_id, "c1", "用户和对象发生争执", importance=4)
-    store.upsert_fact(user_id, "partner", "异地女友", description="用户的伴侣是异地女友")
+    store.save_summary(user_id, "c1", "客户咨询订单退款流程", importance=4)
+    store.upsert_fact(user_id, "order_channel", "官方商城", description="客户订单来自官方商城")
     text = store.build_context(user_id)
     assert "历史对话要点" in text
     assert "已知事实" in text
-    assert "异地女友" in text
+    assert "官方商城" in text
 
 
 def test_clear_removes_all(store, user_id):

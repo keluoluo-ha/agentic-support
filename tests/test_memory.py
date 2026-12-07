@@ -179,47 +179,59 @@ def _recalled_with_profile() -> RecalledMemory:
     return RecalledMemory(
         summaries=[{
             "conversation_id": "c1",
-            "summary": "用户与异地女友争吵后寻求建议",
-            "key_points": ["异地", "沟通不足"],
-            "topics": ["异地恋"],
-            "emotion_tags": ["焦虑"],
+            "summary": "客户咨询订单退款流程后确认走人工工单",
+            "key_points": ["订单", "退款流程"],
+            "topics": ["售后"],
             "importance": 4,
             "created_at": "2026-11-01T10:00:00",
         }],
         facts=[{
-            "key": "occupation",
-            "value": "研究生",
+            "key": "customer_level",
+            "value": "gold",
             "category": "profile",
-            "description": "用户是研究生在读",
+            "description": "客户为金卡会员",
             "confidence": 80,
         }],
         profile={
-            "emotion_score": 35,
-            "emotion_tags": ["焦虑", "孤独"],
-            "problem_topics": ["异地恋", "沟通"],
-            "emotion_trend": "IMPROVING",
-            "trend_summary": "情绪较上月有所好转",
-            "pressure_level": "HIGH",
-            "risk_level": "LOW",
-            "consultation_count": 5,
+            "membership_level": "金卡",
+            "ticket_count": 5,
+            "complaint_preference": "偏好电话回访",
+            "preferred_contact": "138****8000",
+            "service_notes": "工作日下午联系更方便",
         },
     )
 
 
 def test_render_context_includes_profile():
     text = LongTermMemoryStore.render_context(_recalled_with_profile())
-    assert "用户画像" in text
-    assert "35/100" in text
-    assert "焦虑" in text
-    assert "压力水平" in text
+    assert "客户上下文" in text
+    assert "金卡" in text
+    assert "历史工单数" in text
+    assert "5" in text
+
+
+def test_render_context_excludes_emotional_fields():
+    """情感字段不再出现在上下文中。"""
+    recalled = _recalled_with_profile()
+    recalled.profile = {
+        "emotion_score": 35,
+        "emotion_tags": ["焦虑"],
+        "pressure_level": "HIGH",
+        "membership_level": "金卡",
+    }
+    text = LongTermMemoryStore.render_context(recalled)
+    assert "客户上下文" in text
+    assert "焦虑" not in text
+    assert "35/100" not in text
+    assert "压力水平" not in text
 
 
 def test_render_context_includes_facts_and_summaries():
     text = LongTermMemoryStore.render_context(_recalled_with_profile())
     assert "已知事实" in text
-    assert "用户是研究生在读" in text
+    assert "客户为金卡会员" in text
     assert "历史对话要点" in text
-    assert "异地女友" in text
+    assert "订单退款流程" in text
 
 
 def test_render_context_empty():
@@ -232,7 +244,6 @@ def test_render_context_respects_max_chars():
         "summary": "很长的摘要" * 100,
         "key_points": [],
         "topics": [],
-        "emotion_tags": [],
         "importance": 3,
         "created_at": None,
     }]
@@ -241,18 +252,17 @@ def test_render_context_respects_max_chars():
 
 
 def test_render_context_keeps_profile_when_truncating():
-    """超预算时优先保住画像（画像 always 注入，且最重要）。"""
+    """超预算时优先保住客户上下文（always 注入，且最重要）。"""
     recalled = _recalled_with_profile()
     recalled.summaries = [{
         "summary": "很长的摘要" * 100,
         "key_points": [],
         "topics": [],
-        "emotion_tags": [],
         "importance": 3,
         "created_at": None,
     }]
     text = LongTermMemoryStore.render_context(recalled, max_chars=300)
-    assert "用户画像" in text
+    assert "客户上下文" in text
 
 
 # ---------------------------------------------------------------------------

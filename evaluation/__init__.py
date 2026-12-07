@@ -13,7 +13,7 @@
     from evaluation import AgentEvaluator, LLMJudge, load_dataset
 
     evaluator = AgentEvaluator(
-        agent_factory=lambda: SupportAgent(),
+        agent_factory=lambda: CustomerServiceAgent(),
         judge=LLMJudge(llm=LLM(), model_name="qwen-plus"),
     )
     report = await evaluator.evaluate(load_dataset())

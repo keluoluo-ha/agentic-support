@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import pytest
 
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.agent.toolcall_agent import ToolCallAgent
 from app.agent.trace import StepKind
 from app.skills.loader import SkillLoader
-from app.skills.registry import get_registry
+from app.skills.registry import get_customer_service_registry
 from app.skills.selector import SkillSelector
 from app.tools.tool_collection import ToolCollection
 from tests.fakes import FakeLLM, RecordingTool
@@ -23,9 +23,9 @@ def build_skill_agent(scripts, tools=None) -> ToolCallAgent:
     agent = ToolCallAgent(tools or ToolCollection())
     agent.llm = FakeLLM(scripts)
     agent.system_prompt = "你是测试助手"
-    registry = get_registry(refresh=True)
+    registry = get_customer_service_registry(refresh=True)
     agent.attach_skills(
-        SkillSelector(registry, default_skill="emotional_support", llm=None),
+        SkillSelector(registry, default_skill="customer_service", llm=None),
         SkillLoader(registry),
     )
     return agent
@@ -34,16 +34,16 @@ def build_skill_agent(scripts, tools=None) -> ToolCallAgent:
 @pytest.mark.asyncio
 async def test_skill_is_selected_and_recorded():
     """Skill 选择结果要进 Trace 和统一执行状态。"""
-    agent = build_skill_agent(["好的，我理解你的感受。"])
-    await agent.run("我最近很焦虑，压力好大")
+    agent = build_skill_agent(["好的，我理解你的需求。"])
+    await agent.run("我要退款，政策是什么")
 
     # Trace 里有 SKILL_SELECTION 记录
     kinds = [s.kind for s in agent.trace.steps]
     assert StepKind.SKILL_SELECTION in kinds
 
     # 统一执行状态里记录了已加载 Skill
-    assert [s.name for s in agent.execution.loaded_skills] == ["emotional_support"]
-    assert agent.trace.selected_skills == ["emotional_support"]
+    assert [s.name for s in agent.execution.loaded_skills] == ["customer_service"]
+    assert agent.trace.selected_skills == ["customer_service"]
 
 
 def _message_parts(messages) -> list[tuple[str, str]]:
@@ -63,7 +63,7 @@ def _message_parts(messages) -> list[tuple[str, str]]:
 async def test_skill_instructions_are_injected_into_prompt():
     """选中的 Skill 指令必须进入模型上下文（否则 Skill 没起到作用）。"""
     agent = build_skill_agent(["好的。"])
-    await agent.run("我好难过")
+    await agent.run("怎么修改密码")
 
     # FakeLLM 记录了每次调用的完整上下文（system_msgs + messages）
     system_contents = []
@@ -74,14 +74,14 @@ async def test_skill_instructions_are_injected_into_prompt():
     # instructions.md 的特征内容应出现
     joined = "\n".join(system_contents)
     assert "当前生效技能" in joined
-    assert "emotional_support" in joined
+    assert "customer_service" in joined
 
 
 @pytest.mark.asyncio
 async def test_skill_context_is_a_separate_system_message():
     """Skill 指令作为独立 system message 注入，不污染角色 prompt。"""
     agent = build_skill_agent(["好的。"])
-    await agent.run("我好难过")
+    await agent.run("怎么修改密码")
 
     first_call = agent.llm.calls[0]
     contents = _message_parts(first_call["messages"])
@@ -108,17 +108,17 @@ async def test_no_skill_agent_behavior_unchanged():
 
 
 @pytest.mark.asyncio
-async def test_support_agent_has_skills_enabled_by_default():
-    """SupportAgent 默认接入 Skill 系统。"""
-    agent = SupportAgent()
+async def test_customer_service_agent_has_skills_enabled_by_default():
+    """CustomerServiceAgent 默认接入 Skill 系统。"""
+    agent = CustomerServiceAgent()
     assert agent.skill_selector is not None
     assert agent.skill_loader is not None
-    assert agent.skill_selector.registry.has("emotional_support")
+    assert agent.skill_selector.registry.has("customer_service")
 
 
 @pytest.mark.asyncio
-async def test_support_agent_can_disable_skills():
-    agent = SupportAgent(enable_skills=False)
+async def test_customer_service_agent_can_disable_skills():
+    agent = CustomerServiceAgent(enable_skills=False)
     assert agent.skill_selector is None
     assert agent.skill_loader is None
 
@@ -128,11 +128,11 @@ async def test_skill_selection_does_not_break_tool_flow():
     """选了 Skill 之后，工具调用链路仍然正常。"""
     tool = RecordingTool("web_search", result="搜索结果")
     agent = build_skill_agent([
-        {"content": "", "tools": [("web_search", {"query": "缓解焦虑 方法"})]},
+        {"content": "", "tools": [("web_search", {"query": "退款政策"})]},
         "根据搜索结果给你一些建议。",
     ], ToolCollection(tool))
 
-    result = await agent.run("焦虑怎么办，搜一下资料")
+    result = await agent.run("退款政策是什么，搜一下资料")
     assert "根据搜索结果" in result
     assert len(tool.calls) == 1
     assert StepKind.TOOL_CALL in [s.kind for s in agent.trace.steps]

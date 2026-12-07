@@ -211,7 +211,7 @@ def doc_ai_agent():
            "别答\"LangChain 太重/太复杂\"——面试官听过一万次，会觉得你在找借口。要答\"黑盒拿不到决策结构\"这个具体的技术原因。",
            "别贬低 LangChain，承认复用 BaseTool 反而显得你懂工程取舍。",
        ],
-       ref="app/agent/{base,react_agent,toolcall_agent,support_agent}.py")
+       ref="app/agent/{base,react_agent,toolcall_agent,customer_service_agent}.py")
 
     qa(doc, 2,
        "你说 Harness 是\"执行控制层\"，LangChain 里也有 max_iterations 和 timeout。你这个多做了什么？",

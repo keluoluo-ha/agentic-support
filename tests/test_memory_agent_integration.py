@@ -53,32 +53,32 @@ async def test_memory_context_injected_into_prompt():
             from app.memory.long_term import RecalledMemory
 
             return RecalledMemory(
-                profile={"emotion_score": 30, "emotion_tags": ["焦虑"]},
-                facts=[{"key": "partner", "value": "异地女友", "description": "伴侣是异地女友"}],
-                summaries=[{"summary": "上次咨询聊过沟通问题", "key_points": []}],
+                profile={"membership_level": "金卡", "ticket_count": 2},
+                facts=[{"key": "channel", "value": "官方商城", "description": "客户订单来自官方商城"}],
+                summaries=[{"summary": "上次咨询过退款流程", "key_points": []}],
             )
 
     manager = MemoryManager(long_term=StubStore())
     agent = build_agent(["好的。"], manager=manager)
     agent.bind_context(user_id="u1", conversation_id="c1")
 
-    await agent.run("我今天还是很难过")
+    await agent.run("我要退款")
 
     contents = _message_parts(agent.llm.calls[0]["messages"])
     system_texts = [c for r, c in contents if r == "system"]
     joined = "\n".join(system_texts)
-    assert "用户画像" in joined
-    assert "异地女友" in joined
+    assert "客户上下文" in joined
+    assert "官方商城" in joined
 
 
 @pytest.mark.asyncio
 async def test_no_user_id_means_no_memory_context():
     agent = build_agent(["好的。"])
-    await agent.run("我今天很难过")
+    await agent.run("我要退款")
 
     contents = _message_parts(agent.llm.calls[0]["messages"])
     joined = "\n".join(c for r, c in contents if r == "system")
-    assert "用户画像" not in joined
+    assert "客户上下文" not in joined
     assert agent.memory_context == ""
 
 
@@ -88,7 +88,7 @@ async def test_memory_context_recorded_in_trace():
         def recall(self, user_id, **kwargs):
             from app.memory.long_term import RecalledMemory
 
-            return RecalledMemory(profile={"emotion_score": 30})
+            return RecalledMemory(profile={"membership_level": "金卡"})
 
     manager = MemoryManager(long_term=StubStore())
     agent = build_agent(["好的。"], manager=manager)

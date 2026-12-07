@@ -8,7 +8,7 @@
     python -m evaluation.run_eval --offline
 
     # 只跑指定场景
-    python -m evaluation.run_eval --scenario 情感陪伴-焦虑疏导
+    python -m evaluation.run_eval --scenario 账号-密码重置
 
 产物：
     evaluation_reports/agent_eval_report.md
@@ -38,12 +38,12 @@ from evaluation.regression import (
 logger = logging.getLogger(__name__)
 
 
-def build_agent_factory(role: str = "member"):
+def build_agent_factory(role: str = "customer"):
     """构造真实 Agent 的工厂（每次评测新建一个，避免记忆串味）。"""
-    from app.agent.support_agent import SupportAgent
+    from app.agent.customer_service_agent import CustomerServiceAgent
 
     def factory():
-        return SupportAgent(role=role)
+        return CustomerServiceAgent(role=role)
 
     return factory
 
@@ -107,6 +107,8 @@ async def main_async(args: argparse.Namespace) -> int:
         print(f"降级用例数:    {report.degraded_count}（LLM Judge 不可用，不计入 Judge 通过率）")
         if report.degraded_dimension_scores:
             print(f"降级启发式分:  {report.degraded_dimension_scores}")
+    if report.hard_fail_count:
+        print(f"硬失败用例数:  {report.hard_fail_count}（命中硬失败条件，直接判失败）")
     if report.failure_distribution:
         print(f"失败分布:      {report.failure_distribution}")
     if report.attribution_by_stage:
@@ -176,7 +178,7 @@ def main() -> int:
     parser.add_argument("--name", default="agent_eval_report", help="报告文件名（不含扩展名）")
     parser.add_argument("--scenario", default=None, help="只跑场景名包含该关键字的用例")
     parser.add_argument("--case-id", default=None, help="只跑用例 ID 包含该关键字的用例")
-    parser.add_argument("--role", default="member", help="会话角色（visitor/member/developer）")
+    parser.add_argument("--role", default="customer", help="会话角色（customer/agent/admin）")
     parser.add_argument("--offline", action="store_true", help="离线模式（Judge 降级为规则打分）")
     parser.add_argument(
         "--baseline",

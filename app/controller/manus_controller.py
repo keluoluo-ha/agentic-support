@@ -9,24 +9,24 @@ from pydantic import BaseModel, Field
 
 from app.agent.harness import AgentHarness, HarnessLimits
 from app.agent.run_state_store import run_state_store
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.agent.task_store import AgentTaskStore
 from app.agent.trace_store import AgentTraceStore
-from app.tools.registry import DEFAULT_ROLE, ROLE_DEVELOPER, ROLE_MEMBER, ROLE_VISITOR
+from app.tools.registry import DEFAULT_ROLE, ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# 合法角色集合
-VALID_ROLES = (ROLE_VISITOR, ROLE_MEMBER, ROLE_DEVELOPER)
+# 合法角色集合（customer / agent / admin）
+VALID_ROLES = (ROLE_CUSTOMER, ROLE_AGENT, ROLE_ADMIN)
 
 
 def normalize_role(role: str | None) -> str:
     """把外部传入的 role 归一化为合法角色。
 
-    非法值降级为 member —— 权限参数错误不应该让整个请求失败，
-    但也绝不能因此放大权限（不会 fallback 到 developer）。
+    非法值降级为 customer —— 权限参数错误不应该让整个请求失败，
+    但也绝不能因此放大权限（不会 fallback 到 admin）。
     """
     if not role:
         return DEFAULT_ROLE
@@ -55,7 +55,7 @@ class ManusReplyRequest(BaseModel):
 _ACTIVE: dict[str, AgentHarness] = {}
 
 
-def _persist_trace(agent: SupportAgent) -> None:
+def _persist_trace(agent: CustomerServiceAgent) -> None:
     """把执行轨迹落库（best-effort，失败不影响返回）。"""
     try:
         AgentTraceStore.save(agent.trace, agent.execution)
@@ -63,7 +63,7 @@ def _persist_trace(agent: SupportAgent) -> None:
         logger.exception("persist trace failed task_id=%s", agent.trace.task_id)
 
 
-def _persist_task(agent: SupportAgent, status: str) -> None:
+def _persist_task(agent: CustomerServiceAgent, status: str) -> None:
     """把任务状态落库（best-effort）。"""
     try:
         AgentTaskStore.update(
@@ -80,7 +80,7 @@ def _persist_task(agent: SupportAgent, status: str) -> None:
         logger.exception("persist task failed task_id=%s", agent.execution.task_id)
 
 
-def _persist_memory(agent: SupportAgent) -> None:
+def _persist_memory(agent: CustomerServiceAgent) -> None:
     """把本次会话的结论写回长期记忆（第六阶段 5.2，best-effort）。
 
     写回内容：
@@ -128,13 +128,13 @@ async def chat_stream(
       event: ask_human / data: {...}
       event: done / data: {...}
 
-    `role` 决定会话可用的工具集合（第五阶段 8.2 权限控制）：
-      visitor  只读咨询（不能写文件、不能跑命令）
-      member   默认，可写工作目录文件、可生成 PDF
-      developer 额外允许终端命令
-    非法 role 一律降级为 member（不因为参数错误让整个请求失败）。
+    `role` 决定会话可用的工具集合（权限控制）：
+      customer 默认，只读咨询（不能写文件、不能生成 PDF）
+      agent    客服坐席，可写工作目录文件、可生成 PDF
+      admin    管理员
+    非法 role 一律降级为 customer（不因为参数错误让整个请求失败）。
     """
-    agent = SupportAgent(role=normalize_role(role))
+    agent = CustomerServiceAgent(role=normalize_role(role))
     run_id = runId or str(uuid.uuid4())
     agent.bind_context(conversation_id=chatId, user_id=userId, task_id=run_id)
 
@@ -180,7 +180,7 @@ async def reply(request: ManusReplyRequest):
     """ask_human 的续跑接口：用户回答后带着原上下文继续。"""
     if run_state_store.get(request.run_id) is None:
         raise HTTPException(status_code=404, detail="runId不存在或已过期")
-    agent = SupportAgent(role=normalize_role(request.role))
+    agent = CustomerServiceAgent(role=normalize_role(request.role))
     agent.bind_context(conversation_id=request.chat_id, user_id=request.user_id, task_id=request.run_id)
 
     harness = AgentHarness(agent, DEFAULT_LIMITS)

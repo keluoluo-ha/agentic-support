@@ -14,7 +14,11 @@ from evaluation.models import EvalCase
 DATASET_PATH = Path(__file__).parent / "agent_eval_dataset.json"
 
 # 数据集版本（内容变更时必须 bump，否则前后报告不可比）
-DATASET_VERSION = "v1.0.0"
+#
+# v2.0.0 —— 2026-12 客服化改造：
+#   情感陪伴/恋爱咨询用例整体替换为客服用例（25 条），
+#   并引入 hard_fail_conditions（硬失败条件）。
+DATASET_VERSION = "v2.0.0"
 
 
 def load_dataset(path: str | Path | None = None) -> list[EvalCase]:

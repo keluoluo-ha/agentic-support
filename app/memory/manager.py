@@ -2,13 +2,17 @@
 
     ┌─ 短期记忆（工作记忆）  BudgetedMemory  —— 进程内，本轮对话的 token 预算窗口
     ├─ 长期记忆（情景+语义）  LongTermMemoryStore —— MySQL 独立表，跨会话
-    └─ 情感画像              EmotionProfile   —— MySQL，always 注入
+    └─ 客户上下文            ProfileProvider  —— 可插拔，脱敏摘要，always 注入
 
 `MemoryManager` 是 Agent 侧唯一需要接触的记忆入口：
 
     manager.build_context(user_id)   -> 注入模型的上下文文本
     manager.build_model_messages()   -> 裁剪后的短期消息
     manager.persist_session(...)     -> 会话结束写回长期记忆
+
+2026-12 改造说明：第三层由"情感画像（EmotionProfile）"改为
+"可插拔 Profile Provider"（见 `app/memory/profile_provider.py`），
+阶段 4 接入 CRM 客户上下文。
 
 设计约束：
 - **best-effort**：任何记忆层的失败都不能影响对话主链路；
@@ -112,7 +116,6 @@ class MemoryManager:
         task_id: str | None = None,
         key_points: list[str] | None = None,
         topics: list[str] | None = None,
-        emotion_tags: list[str] | None = None,
         importance: int = 3,
         facts: dict[str, str] | None = None,
     ) -> None:
@@ -127,15 +130,14 @@ class MemoryManager:
                 task_id=task_id,
                 key_points=key_points,
                 topics=topics,
-                emotion_tags=emotion_tags,
                 importance=importance,
             )
         for key, value in (facts or {}).items():
             self.long_term.upsert_fact(user_id, key, value)
 
-    # -- 画像 ---------------------------------------------------------------
+    # -- 客户上下文 ---------------------------------------------------------
     def profile(self, user_id: str | None) -> dict[str, Any]:
-        """读取情感画像。"""
+        """读取客户上下文画像（脱敏摘要）。"""
         if not user_id:
             return {}
         try:

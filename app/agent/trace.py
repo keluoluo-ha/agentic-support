@@ -190,7 +190,7 @@ class AgentTrace:
     task_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     conversation_id: str | None = None
     user_id: str | None = None
-    agent_name: str = "SupportAgent"
+    agent_name: str = "CustomerServiceAgent"
     status: str = "RUNNING"
     started_at: float = field(default_factory=time.time)
     ended_at: float | None = None
@@ -206,7 +206,7 @@ class AgentTrace:
     error_message: str | None = None
     selected_skills: list[str] = field(default_factory=list)
     # 会话角色（第五阶段 8.2）：决定本次执行可用哪些工具
-    session_role: str = "member"
+    session_role: str = "customer"
     # 注入的记忆上下文长度（第六阶段）
     memory_context_chars: int = 0
     _step_counter: int = 0

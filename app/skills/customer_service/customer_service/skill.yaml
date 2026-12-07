@@ -1,0 +1,35 @@
+name: customer_service
+description: 客服通用处理规范，覆盖账号、订单、售后、商品咨询的正确处理方式
+version: 1.0.0
+keywords:
+  - 客服
+  - 人工
+  - 转人工
+  - 工单
+  - 投诉
+  - 建议
+  - 反馈
+  - 退款
+  - 退货
+  - 换货
+  - 订单
+  - 售后
+  - 发票
+  - 密码
+  - 账号
+  - 登录
+  - 套餐
+  - 资费
+  - 价格
+  - 注销
+scenarios:
+  - customer_service
+  - service
+tools:
+  - knowledge_base
+  - get_current_datetime
+  - ask_human
+  - terminate
+priority: 70
+knowledge_collection: rag_knowledge
+enabled: true

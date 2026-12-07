@@ -1,9 +1,12 @@
-"""PDF 生成工具：把咨询报告渲染成 PDF。
+"""PDF 生成工具：把内容渲染成 PDF。
 
 第五阶段安全加固（8.3）：
 - 输出目录从项目根的 `pdf_reports/` 收紧到 `<项目根>/workspace/pdf_reports`；
 - 文件名必须是简单文件名且以 .pdf 结尾（原实现已有，保留）；
 - 复用 FileOperationTool 的敏感文件判定思路：拒绝把 PDF 写进敏感目录名。
+
+2026-12 改造说明：描述由"恋爱咨询报告"改为中性的"生成 PDF 文档"，
+默认文件名由 `love_report.pdf` 改为 `service_report.pdf`。
 """
 from pathlib import Path
 from typing import Any
@@ -12,11 +15,13 @@ from pydantic import BaseModel, Field
 
 from app.tools.base_tool import BaseTool
 
+DEFAULT_PDF_FILENAME = "service_report.pdf"
+
 
 class PDFGenerationInput(BaseModel):
     title: str = Field(description="报告标题")
     content: str = Field(description="报告正文")
-    filename: str = Field(default="love_report.pdf", description="输出文件名")
+    filename: str = Field(default=DEFAULT_PDF_FILENAME, description="输出文件名")
 
 
 def _project_root() -> Path:
@@ -25,7 +30,7 @@ def _project_root() -> Path:
 
 class PDFGenerationTool(BaseTool):
     name: str = "pdf_generate"
-    description: str = "生成恋爱咨询报告 PDF 并返回文件路径"
+    description: str = "生成 PDF 文档并返回文件路径"
     args_schema: type[BaseModel] = PDFGenerationInput
     output_dir: Path = Path(".")
 
@@ -36,7 +41,7 @@ class PDFGenerationTool(BaseTool):
             resolved = Path(output_dir).resolve()
         super().__init__(output_dir=resolved, **kwargs)
 
-    def _run(self, title: str, content: str, filename: str = "love_report.pdf") -> str:
+    def _run(self, title: str, content: str, filename: str = DEFAULT_PDF_FILENAME) -> str:
         from reportlab.lib.pagesizes import A4
         from reportlab.pdfbase import pdfmetrics
         from reportlab.pdfbase.ttfonts import TTFont
@@ -60,8 +65,8 @@ class PDFGenerationTool(BaseTool):
         ):
             if Path(font_path).exists():
                 try:
-                    pdfmetrics.registerFont(TTFont("LoveReportFont", font_path))
-                    font_name = "LoveReportFont"
+                    pdfmetrics.registerFont(TTFont("ServiceReportFont", font_path))
+                    font_name = "ServiceReportFont"
                     title_style.fontName = font_name
                     body_style.fontName = font_name
                     break
@@ -76,5 +81,5 @@ class PDFGenerationTool(BaseTool):
         document.build(story)
         return str(output_path)
 
-    async def _arun(self, title: str, content: str, filename: str = "love_report.pdf") -> str:
+    async def _arun(self, title: str, content: str, filename: str = DEFAULT_PDF_FILENAME) -> str:
         return self._run(title, content, filename)

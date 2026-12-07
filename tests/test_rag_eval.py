@@ -1,4 +1,8 @@
-"""第七阶段：评测集与评测链路的离线测试（假向量库，零真实调用）。"""
+"""客服知识库检索层离线评测的离线测试（假向量库，零真实调用）。
+
+2026-12 改造：原 `love_eval`（情感知识库评测）随情感业务移除，
+本文件改为 `app.rag.customer_eval` 的等价测试。
+"""
 from __future__ import annotations
 
 import json
@@ -6,8 +10,8 @@ from pathlib import Path
 
 from langchain_core.documents import Document
 
-from app.rag.love_eval import (
-    LoveEvalCase,
+from app.rag.customer_eval import (
+    CustomerEvalCase,
     ProfileMetrics,
     RagEvalProfile,
     build_report,
@@ -19,7 +23,7 @@ from app.rag.love_eval import (
 )
 from app.rag.retriever import UnifiedRetriever
 
-DATASET_PATH = Path(__file__).resolve().parents[1] / "app" / "rag" / "love_eval_dataset.json"
+DATASET_PATH = Path(__file__).resolve().parents[1] / "app" / "rag" / "customer_eval_dataset.json"
 
 
 class FakeStore:
@@ -46,7 +50,7 @@ def test_dataset_loads():
     cases = load_dataset()
     assert len(cases) >= 30, "任务书要求 30~50 条"
     assert len(cases) <= 50
-    assert all(isinstance(c, LoveEvalCase) for c in cases)
+    assert all(isinstance(c, CustomerEvalCase) for c in cases)
 
 
 def test_dataset_ids_unique():
@@ -62,10 +66,10 @@ def test_dataset_covers_all_topics():
     assert expected.issubset(topics)
 
 
-def test_dataset_covers_all_status():
+def test_dataset_covers_all_categories():
     cases = load_dataset()
-    statuses = {c.status for c in cases}
-    assert statuses == {"单身", "恋爱", "已婚"}
+    categories = {c.category for c in cases}
+    assert categories == {"售后政策", "产品说明", "产品常见问题"}
 
 
 def test_dataset_each_topic_has_enough_cases():
@@ -89,7 +93,7 @@ def test_dataset_json_is_valid():
     data = json.loads(DATASET_PATH.read_text(encoding="utf-8"))
     assert isinstance(data, list)
     for item in data:
-        assert {"id", "question", "status", "topic", "goldKeywords", "minKeywordMatches"} <= set(item)
+        assert {"id", "question", "category", "topic", "goldKeywords", "minKeywordMatches"} <= set(item)
 
 
 def test_dataset_questions_non_empty():
@@ -102,19 +106,19 @@ def test_dataset_questions_non_empty():
 # 命中判定
 # ---------------------------------------------------------------------------
 
-def _doc(content, status="恋爱"):
+def _doc(content, category="售后政策"):
     from app.rag.retriever import RetrievedDoc
 
-    return RetrievedDoc(content=content, score=0.9, status=status)
+    return RetrievedDoc(content=content, score=0.9, category=category)
 
 
-def test_is_relevant_checks_status_and_keywords():
-    case = LoveEvalCase("X-01", "q", "恋爱", "t", ("冷静情绪", "真诚倾听"), 2)
-    assert is_relevant(_doc("冷静情绪 真诚倾听"), case)
-    # status 不对
-    assert not is_relevant(_doc("冷静情绪 真诚倾听", status="单身"), case)
+def test_is_relevant_checks_category_and_keywords():
+    case = CustomerEvalCase("X-01", "q", "售后政策", "t", ("七天", "全额退款"), 2)
+    assert is_relevant(_doc("七天 可全额退款"), case)
+    # category 不对
+    assert not is_relevant(_doc("七天 可全额退款", category="产品说明"), case)
     # keyword 不够
-    assert not is_relevant(_doc("冷静情绪"), case)
+    assert not is_relevant(_doc("七天"), case)
 
 
 # ---------------------------------------------------------------------------
@@ -122,38 +126,38 @@ def test_is_relevant_checks_status_and_keywords():
 # ---------------------------------------------------------------------------
 
 def test_evaluate_case_hit():
-    case = LoveEvalCase("X-01", "怎么沟通", "恋爱", "t", ("冷静情绪",), 1)
-    store = FakeStore([("冷静情绪很重要", 0.9, {"status": "恋爱", "source": "a.md"})])
-    retriever = UnifiedRetriever(stores={"love_knowledge": store}, strict_threshold=0.3)
+    case = CustomerEvalCase("X-01", "怎么退款", "售后政策", "t", ("退款",), 1)
+    store = FakeStore([("退款流程很重要", 0.9, {"category": "售后政策", "source": "a.md"})])
+    retriever = UnifiedRetriever(stores={"rag_knowledge": store}, strict_threshold=0.3)
     result = evaluate_case(RagEvalProfile.FULL, case, retriever)
     assert result.hit_at_k
     assert result.reciprocal_rank == 1.0
-    assert result.status_match_at_1
+    assert result.category_match_at_1
 
 
 def test_evaluate_case_miss():
-    case = LoveEvalCase("X-01", "怎么沟通", "恋爱", "t", ("完全不同的关键词",), 1)
-    store = FakeStore([("冷静情绪很重要", 0.9, {"status": "恋爱"})])
-    retriever = UnifiedRetriever(stores={"love_knowledge": store}, strict_threshold=0.3)
+    case = CustomerEvalCase("X-01", "怎么退款", "售后政策", "t", ("完全不同的关键词",), 1)
+    store = FakeStore([("退款流程很重要", 0.9, {"category": "售后政策"})])
+    retriever = UnifiedRetriever(stores={"rag_knowledge": store}, strict_threshold=0.3)
     result = evaluate_case(RagEvalProfile.FULL, case, retriever)
     assert not result.hit_at_k
     assert result.reciprocal_rank == 0.0
 
 
-def test_status_filter_profile():
-    """Baseline-2 带 status 过滤，Baseline-0 不带。"""
-    case = LoveEvalCase("X-01", "q", "单身", "t", ("关键词",), 1)
+def test_category_filter_profile():
+    """Baseline-2 带 category 过滤，Baseline-0 不带。"""
+    case = CustomerEvalCase("X-01", "q", "产品说明", "t", ("关键词",), 1)
     store = FakeStore([
-        ("关键词但状态不对", 0.95, {"status": "恋爱"}),
-        ("关键词且状态正确", 0.80, {"status": "单身"}),
+        ("关键词但分类不对", 0.95, {"category": "售后政策"}),
+        ("关键词且分类正确", 0.80, {"category": "产品说明"}),
     ])
-    retriever = UnifiedRetriever(stores={"love_knowledge": store}, strict_threshold=0.3)
+    retriever = UnifiedRetriever(stores={"rag_knowledge": store}, strict_threshold=0.3)
 
-    result = evaluate_case(RagEvalProfile.WITH_STATUS_FILTER, case, retriever)
-    assert result.status_match_at_1, "带 status 过滤时 Top1 应为正确状态"
+    result = evaluate_case(RagEvalProfile.WITH_CATEGORY_FILTER, case, retriever)
+    assert result.category_match_at_1, "带 category 过滤时 Top1 应为正确分类"
 
     result_no_filter = evaluate_case(RagEvalProfile.BASELINE_RAW, case, retriever)
-    assert not result_no_filter.status_match_at_1, "不带过滤时高分错误状态会排在前面"
+    assert not result_no_filter.category_match_at_1, "不带过滤时高分错误分类会排在前面"
 
 
 def test_build_retriever_per_profile():
@@ -164,9 +168,9 @@ def test_build_retriever_per_profile():
 
 
 def test_evaluate_profile_metrics():
-    case = LoveEvalCase("X-01", "q", "恋爱", "t", ("关键词",), 1)
-    store = FakeStore([("关键词内容", 0.9, {"status": "恋爱"})])
-    retriever = UnifiedRetriever(stores={"love_knowledge": store}, strict_threshold=0.3)
+    case = CustomerEvalCase("X-01", "q", "售后政策", "t", ("关键词",), 1)
+    store = FakeStore([("关键词内容", 0.9, {"category": "售后政策"})])
+    retriever = UnifiedRetriever(stores={"rag_knowledge": store}, strict_threshold=0.3)
     metrics = evaluate_profile(RagEvalProfile.FULL, [case], retriever)
     assert isinstance(metrics, ProfileMetrics)
     assert metrics.total == 1
@@ -175,8 +179,8 @@ def test_evaluate_profile_metrics():
 
 
 def test_build_report_contains_metrics():
-    case = LoveEvalCase("X-01", "q", "恋爱", "t", ("关键词",), 1)
-    store = FakeStore([("关键词内容", 0.9, {"status": "恋爱"})])
+    case = CustomerEvalCase("X-01", "q", "售后政策", "t", ("关键词",), 1)
+    store = FakeStore([("关键词内容", 0.9, {"category": "售后政策"})])
     metrics = []
     for profile in RagEvalProfile:
         retriever = build_retriever(profile)
@@ -184,5 +188,5 @@ def test_build_report_contains_metrics():
     report = build_report(metrics, 1)
     assert "Hit@5" in report
     assert "MRR@5" in report
-    assert "StatusAcc@1" in report
+    assert "CategoryAcc@1" in report
     assert "Baseline-0" in report

@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 
 
 async def main():
@@ -17,7 +17,7 @@ async def main():
         "",
     ]
     for q in questions:
-        agent = SupportAgent()
+        agent = CustomerServiceAgent()
         print(f"\n{'='*50}\n用户: {q}")
         answer = await agent.run(q)
         print("\n=== Agent 最终回复 ===")

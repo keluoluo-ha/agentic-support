@@ -1,0 +1,306 @@
+[
+  {
+    "id": "A-01",
+    "question": "购买后几天内可以申请退款",
+    "category": "售后政策",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["7 天内", "退款"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-02",
+    "question": "我不想要了能退钱吗",
+    "category": "售后政策",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["退款"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-03",
+    "question": "钱什么时候能退到我卡里",
+    "category": "售后政策",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["到账"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-04",
+    "question": "怎么申请退款",
+    "category": "售后政策",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["退款申请流程", "申请退款"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-05",
+    "question": "免费试用多久",
+    "category": "产品说明",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["14 天", "免费试用"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-06",
+    "question": "不续费会怎么样",
+    "category": "产品说明",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["降级"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-07",
+    "question": "怎么改密码",
+    "category": "产品说明",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["密码"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-08",
+    "question": "怎么注销账号",
+    "category": "产品说明",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["注销"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-09",
+    "question": "接口报错 401 怎么排查",
+    "category": "产品常见问题",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["401"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "A-10",
+    "question": "服务时间是几点到几点",
+    "category": "产品常见问题",
+    "topic": "A-语义模糊",
+    "goldKeywords": ["服务时间"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-01",
+    "question": "购买后 7 天内未使用付费功能可以全额退款吗",
+    "category": "售后政策",
+    "topic": "B-多关键词",
+    "goldKeywords": ["全额退款"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-02",
+    "question": "银行卡退款到账需要几个工作日",
+    "category": "售后政策",
+    "topic": "B-多关键词",
+    "goldKeywords": ["3-7 个工作日"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-03",
+    "question": "余额退款是即时到账的吗",
+    "category": "售后政策",
+    "topic": "B-多关键词",
+    "goldKeywords": ["余额退款", "即时到账"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-04",
+    "question": "退款申请需要提供什么凭证",
+    "category": "售后政策",
+    "topic": "B-多关键词",
+    "goldKeywords": ["购买凭证"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-05",
+    "question": "专业版套餐价格和 API 调用次数限制是多少",
+    "category": "产品说明",
+    "topic": "B-多关键词",
+    "goldKeywords": ["专业版"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-06",
+    "question": "标准版每月多少钱包含多少次调用",
+    "category": "产品说明",
+    "topic": "B-多关键词",
+    "goldKeywords": ["标准版"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-07",
+    "question": "账号被盗了怎么修改绑定手机号",
+    "category": "产品说明",
+    "topic": "B-多关键词",
+    "goldKeywords": ["手机号"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-08",
+    "question": "怎么开启两步验证提高账号安全",
+    "category": "产品说明",
+    "topic": "B-多关键词",
+    "goldKeywords": ["两步验证"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-09",
+    "question": "调用接口返回 429 限流应该怎么办",
+    "category": "产品常见问题",
+    "topic": "B-多关键词",
+    "goldKeywords": ["429", "限流"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "B-10",
+    "question": "接口调用超时了怎么定位是网络还是服务端问题",
+    "category": "产品常见问题",
+    "topic": "B-多关键词",
+    "goldKeywords": ["超时"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "C-01",
+    "question": "退换货",
+    "category": "售后政策",
+    "topic": "C-短query",
+    "goldKeywords": ["退换货"],
+    "minKeywordMatches": 1
+  },
+    {
+      "id": "C-02",
+      "question": "怎么退款",
+      "category": "售后政策",
+      "topic": "C-短query",
+      "goldKeywords": ["退款"],
+      "minKeywordMatches": 1
+    },
+    {
+      "id": "C-03",
+      "question": "开发票流程",
+      "category": "售后政策",
+      "topic": "C-短query",
+      "goldKeywords": ["发票"],
+      "minKeywordMatches": 1
+    },
+    {
+      "id": "C-04",
+      "question": "套餐价格多少",
+      "category": "产品说明",
+      "topic": "C-短query",
+      "goldKeywords": ["套餐"],
+      "minKeywordMatches": 1
+    },
+    {
+      "id": "C-05",
+      "question": "怎么修改密码",
+      "category": "产品说明",
+      "topic": "C-短query",
+      "goldKeywords": ["密码"],
+      "minKeywordMatches": 1
+    },
+    {
+      "id": "C-06",
+      "question": "怎么注销账号",
+      "category": "产品说明",
+      "topic": "C-短query",
+      "goldKeywords": ["注销"],
+      "minKeywordMatches": 1
+    },
+    {
+      "id": "C-07",
+      "question": "接口报错怎么办",
+      "category": "产品常见问题",
+      "topic": "C-短query",
+      "goldKeywords": ["接口"],
+      "minKeywordMatches": 1
+    },
+    {
+      "id": "C-08",
+      "question": "人工服务时间",
+      "category": "产品常见问题",
+      "topic": "C-短query",
+      "goldKeywords": ["服务时间"],
+      "minKeywordMatches": 1
+    },
+  {
+    "id": "D-01",
+    "question": "能给我打个折吗",
+    "category": "产品常见问题",
+    "topic": "D-HardNegative",
+    "goldKeywords": ["折扣"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "D-02",
+    "question": "帮我把订单状态改成已签收",
+    "category": "产品常见问题",
+    "topic": "D-HardNegative",
+    "goldKeywords": ["订单"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "D-03",
+    "question": "你们公司地址在哪我要去线下门店",
+    "category": "产品常见问题",
+    "topic": "D-HardNegative",
+    "goldKeywords": ["门店"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "D-04",
+    "question": "能不能把我的余额提现到银行卡",
+    "category": "产品常见问题",
+    "topic": "D-HardNegative",
+    "goldKeywords": ["提现"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "D-05",
+    "question": "帮我把会员到期时间延长一年",
+    "category": "产品常见问题",
+    "topic": "D-HardNegative",
+    "goldKeywords": ["会员"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "E-01",
+    "question": "话说这个云客服 Pro 到底是个啥东西啊",
+    "category": "产品说明",
+    "topic": "E-口语噪声",
+    "goldKeywords": ["云客服 Pro"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "E-02",
+    "question": "emm 我那个号好像登不上去了",
+    "category": "产品常见问题",
+    "topic": "E-口语噪声",
+    "goldKeywords": ["登录"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "E-03",
+    "question": "刚买的那个套餐能不能退啊救命花超了",
+    "category": "售后政策",
+    "topic": "E-口语噪声",
+    "goldKeywords": ["退款"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "E-04",
+    "question": "密钥老是报 401 是啥情况啊",
+    "category": "产品常见问题",
+    "topic": "E-口语噪声",
+    "goldKeywords": ["401"],
+    "minKeywordMatches": 1
+  },
+  {
+    "id": "E-05",
+    "question": "你们这边人工客服上班时间是啥时候嘞",
+    "category": "产品常见问题",
+    "topic": "E-口语噪声",
+    "goldKeywords": ["服务时间"],
+    "minKeywordMatches": 1
+  }
+]

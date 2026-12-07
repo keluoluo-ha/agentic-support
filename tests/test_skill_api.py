@@ -4,23 +4,23 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.main import app
 from tests.fakes import FakeLLM
 
 
-class ScriptedSupportAgent(SupportAgent):
+class ScriptedCustomerServiceAgent(CustomerServiceAgent):
     def __init__(self, scripts, **kwargs):
         super().__init__(**kwargs)
         self.llm = FakeLLM(scripts)
         # Skill 选择器用 Mock LLM，避免真实付费调用
         from app.skills.loader import SkillLoader
-        from app.skills.registry import get_registry
+        from app.skills.registry import get_customer_service_registry
         from app.skills.selector import SkillSelector
 
-        registry = get_registry(refresh=True)
+        registry = get_customer_service_registry(refresh=True)
         self.attach_skills(
-            SkillSelector(registry, default_skill="emotional_support", llm=None),
+            SkillSelector(registry, default_skill="customer_service", llm=None),
             SkillLoader(registry),
         )
 
@@ -30,7 +30,7 @@ def client(monkeypatch):
     import app.controller.manus_controller as mc
 
     monkeypatch.setattr(
-        mc, "SupportAgent", lambda **kwargs: ScriptedSupportAgent(["好的，我在这儿。"], **kwargs)
+        mc, "CustomerServiceAgent", lambda **kwargs: ScriptedCustomerServiceAgent(["好的，我在这儿。"], **kwargs)
     )
     return TestClient(app)
 
@@ -41,7 +41,7 @@ def test_chat_records_skill_in_trace(client):
     from app.db.session import SessionLocal
 
     with client.stream("GET", "/api/ai/manus/chat",
-                       params={"message": "我最近很焦虑，压力好大", "chatId": "c-skill"}) as resp:
+                       params={"message": "我要转人工客服", "chatId": "c-skill"}) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
     assert "event: done" in body
 
@@ -52,7 +52,7 @@ def test_chat_records_skill_in_trace(client):
             {"c": "c-skill"},
         ).fetchone()
     assert row is not None
-    assert row[1] == "emotional_support"
+    assert row[1] == "customer_service"
 
 
 def test_chat_still_works_for_unknown_intent(client):

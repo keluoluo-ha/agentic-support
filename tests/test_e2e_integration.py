@@ -22,10 +22,10 @@ from fastapi.testclient import TestClient
 
 from app.agent.exceptions import ToolPermissionError
 from app.agent.harness import AgentHarness, HarnessLimits
-from app.agent.support_agent import SupportAgent
+from app.agent.customer_service_agent import CustomerServiceAgent
 from app.agent.trace import StepKind
 from app.main import app
-from app.tools.registry import ROLE_DEVELOPER, ROLE_MEMBER, ROLE_VISITOR
+from app.tools.registry import ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER
 from tests.fakes import FakeLLM
 
 
@@ -58,15 +58,15 @@ class RecordingTool:
         return self.result
 
 
-def build_agent(scripts, *, role: str = ROLE_MEMBER, tools=None, llm=None) -> SupportAgent:
-    """构造一个可控的 SupportAgent（替换 LLM 与工具集）。
+def build_agent(scripts, *, role: str = ROLE_AGENT, tools=None, llm=None) -> CustomerServiceAgent:
+    """构造一个可控的 CustomerServiceAgent（替换 LLM 与工具集）。
 
     注意：Skill 选择器的 **LLM 通道**和 Agent 主循环共用同一个 LLM 实例。
     单测里如果不禁用 LLM 通道，Skill 路由会"吃掉"脚本队列里的第一个响应，
     导致 Agent 的首轮 tool_call 丢失（测试表现为"工具没被调用"）。
     所以这里显式关掉 LLM 通道，只走**规则通道**（确定性强、零额外 LLM 调用）。
     """
-    agent = SupportAgent(role=role, enable_skills=True)
+    agent = CustomerServiceAgent(role=role, enable_skills=True)
     agent.llm = llm if llm is not None else FakeLLM(scripts)
     if agent.skill_selector is not None:
         agent.skill_selector.use_llm = False
@@ -95,13 +95,13 @@ def test_sse_full_chain_produces_text_and_done(monkeypatch):
     import app.controller.manus_controller as mc
 
     monkeypatch.setattr(
-        mc, "SupportAgent",
+        mc, "CustomerServiceAgent",
         lambda **kwargs: build_agent(["我理解你的压力，先深呼吸。"], **kwargs),
     )
     client = TestClient(app)
     with client.stream(
         "GET", "/api/ai/manus/chat",
-        params={"message": "我压力好大", "chatId": "s10-1", "role": ROLE_MEMBER},
+        params={"message": "我压力好大", "chatId": "s10-1", "role": ROLE_AGENT},
     ) as resp:
         assert resp.status_code == 200
         body = "".join(chunk for chunk in resp.iter_text())
@@ -120,7 +120,7 @@ def test_sse_chain_persists_trace_with_skill_and_tokens(monkeypatch):
     from app.db.session import SessionLocal
 
     monkeypatch.setattr(
-        mc, "SupportAgent",
+        mc, "CustomerServiceAgent",
         lambda **kwargs: build_agent(["好的呀。"], **kwargs),
     )
     client = TestClient(app)
@@ -142,27 +142,27 @@ def test_sse_chain_persists_trace_with_skill_and_tokens(monkeypatch):
 
 
 def test_sse_role_restricts_tools(monkeypatch):
-    """visitor 角色不应看到 member/developer 专属工具。"""
+    """customer 角色不应看到 agent/admin 专属工具。"""
     import app.controller.manus_controller as mc
 
     captured: dict = {}
 
-    class CapturingAgent(SupportAgent):
+    class CapturingAgent(CustomerServiceAgent):
         def __init__(self, **kwargs):
             super().__init__(**kwargs)
             captured["tools"] = [p["name"] for p in self.available_tools.to_params()]
 
-    monkeypatch.setattr(mc, "SupportAgent", lambda **kwargs: CapturingAgent(**kwargs))
+    monkeypatch.setattr(mc, "CustomerServiceAgent", lambda **kwargs: CapturingAgent(**kwargs))
     client = TestClient(app)
     with client.stream(
         "GET", "/api/ai/manus/chat",
-        params={"message": "你好", "role": ROLE_VISITOR},
+        params={"message": "你好", "role": ROLE_CUSTOMER},
     ) as resp:
         "".join(chunk for chunk in resp.iter_text())
 
     tool_names = captured["tools"]
-    assert "terminal" not in tool_names, "visitor 不应看到终端工具"
-    assert "file_operation" not in tool_names, "visitor 不应看到文件写入工具"
+    assert "terminal" not in tool_names, "terminal 工具已移除"
+    assert "file_operation" not in tool_names, "customer 不应看到文件写入工具"
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +209,7 @@ async def test_permission_error_is_not_retried_and_recorded():
 @pytest.mark.asyncio
 async def test_harness_enforces_max_steps():
     """步数上限应生效（Agent 不会无限循环）。"""
-    class LoopingAgent(SupportAgent):
+    class LoopingAgent(CustomerServiceAgent):
         def __init__(self, **kwargs):
             super().__init__(**kwargs)
             self.llm = FakeLLM([
@@ -221,7 +221,7 @@ async def test_harness_enforces_max_steps():
             self.execution.current_step = self.current_steps
             return "还在处理"
 
-    agent = LoopingAgent(role=ROLE_MEMBER, enable_skills=False)
+    agent = LoopingAgent(role=ROLE_AGENT, enable_skills=False)
     harness = AgentHarness(agent, HarnessLimits(max_steps=3, max_tool_calls=10))
     result = await harness.run("一直循环")
 
@@ -298,7 +298,7 @@ def test_trace_endpoints_work_after_sse(monkeypatch):
     import app.controller.manus_controller as mc
 
     monkeypatch.setattr(
-        mc, "SupportAgent", lambda **kwargs: build_agent(["好的。"], **kwargs)
+        mc, "CustomerServiceAgent", lambda **kwargs: build_agent(["好的。"], **kwargs)
     )
     client = TestClient(app)
     with client.stream(
@@ -323,7 +323,7 @@ def test_task_list_endpoint(monkeypatch):
     import app.controller.manus_controller as mc
 
     monkeypatch.setattr(
-        mc, "SupportAgent", lambda **kwargs: build_agent(["好的。"], **kwargs)
+        mc, "CustomerServiceAgent", lambda **kwargs: build_agent(["好的。"], **kwargs)
     )
     client = TestClient(app)
     with client.stream(
@@ -374,17 +374,17 @@ async def test_evaluator_can_consume_real_agent_trace():
 # ---------------------------------------------------------------------------
 
 def test_role_matrix_tool_visibility():
-    """三档角色的工具可见性符合 S5 约定。
+    """三档角色的工具可见性符合约定。
 
-    注意工具真实名是 `terminal`（不是 `terminal_operation`）。
+    注意：`terminal` 工具已在客服场景彻底移除，任何角色都看不到。
     """
-    visitor = {p["name"] for p in SupportAgent(role=ROLE_VISITOR).available_tools.to_params()}
-    member = {p["name"] for p in SupportAgent(role=ROLE_MEMBER).available_tools.to_params()}
-    developer = {p["name"] for p in SupportAgent(role=ROLE_DEVELOPER).available_tools.to_params()}
+    customer = {p["name"] for p in CustomerServiceAgent(role=ROLE_CUSTOMER).available_tools.to_params()}
+    agent = {p["name"] for p in CustomerServiceAgent(role=ROLE_AGENT).available_tools.to_params()}
+    admin = {p["name"] for p in CustomerServiceAgent(role=ROLE_ADMIN).available_tools.to_params()}
 
-    assert "terminal" not in visitor, "visitor 不应看到终端工具"
-    assert "terminal" in developer, "developer 应看到终端工具"
-    assert "file_operation" in member, "member 可写工作目录文件"
-    assert "file_operation" not in visitor, "visitor 不能写文件"
-    assert "knowledge_base" in visitor, "visitor 可只读检索"
-    assert visitor <= member <= developer, "角色可见性应单调递增"
+    assert "terminal" not in customer, "terminal 已移除"
+    assert "terminal" not in admin, "terminal 已移除"
+    assert "file_operation" in agent, "agent 可写工作目录文件"
+    assert "file_operation" not in customer, "customer 不能写文件"
+    assert "knowledge_base" in customer, "customer 可只读检索"
+    assert customer <= agent <= admin, "角色可见性应单调递增"

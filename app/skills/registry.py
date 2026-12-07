@@ -6,12 +6,20 @@
 - 支持运行时注册（测试用）。
 
 只读元数据，不加载 instructions.md —— 那是 Loader 的活（按需加载）。
+
+2026-12 改造说明
+----------------
+支持**多个 Skill 根目录**（`roots` 参数）。客服专属 Skill 放在
+`app/skills/customer_service/` 下（单独根目录），
+这样 `CustomerServiceAgent` 只装载客服 Skill 根目录，
+**不会加载到任何其它根目录下的 Skill**。
+默认根目录仍是 `app/skills/`（含 `daily_consultation` / `document_processing`）。
 """
 from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from app.skills.metadata import SkillMetadata, load_metadata_file
 
@@ -21,31 +29,49 @@ logger = logging.getLogger(__name__)
 METADATA_FILENAME = "skill.yaml"
 INSTRUCTIONS_FILENAME = "instructions.md"
 
+# 客服专属 Skill 根目录（相对 app/skills/）
+CUSTOMER_SERVICE_ROOT_NAME = "customer_service"
+
 
 class SkillRegistry:
     """Skill 注册表。"""
 
-    def __init__(self, root: str | Path | None = None):
-        if root is None:
+    def __init__(self, root: str | Path | None = None, roots: Iterable[str | Path] | None = None):
+        if roots is not None:
+            self.roots = [Path(r) for r in roots]
+        elif root is not None:
+            self.roots = [Path(root)]
+        else:
             # 默认 app/skills/（与本文件同级）
-            root = Path(__file__).resolve().parent
-        self.root = Path(root)
+            self.roots = [Path(__file__).resolve().parent]
+        self.root = self.roots[0]
         self._skills: dict[str, SkillMetadata] = {}
         self._paths: dict[str, Path] = {}
         self._load_errors: list[tuple[str, str]] = []
 
     # -- 加载 ---------------------------------------------------------------
     def scan(self) -> "SkillRegistry":
-        """扫描 root 下所有含 skill.yaml 的子目录。"""
+        """扫描所有根目录下含 skill.yaml 的子目录。"""
         self._skills.clear()
         self._paths.clear()
         self._load_errors.clear()
 
-        if not self.root.exists():
-            logger.warning("skill root not found: %s", self.root)
-            return self
+        for root in self.roots:
+            self._scan_root(root)
 
-        for child in sorted(self.root.iterdir()):
+        logger.info(
+            "skill registry loaded: %d skills (errors=%d) roots=%s",
+            len(self._skills), len(self._load_errors), [str(r) for r in self.roots],
+        )
+        return self
+
+    def _scan_root(self, root: Path) -> None:
+        """扫描单个根目录。"""
+        if not root.exists():
+            logger.warning("skill root not found: %s", root)
+            return
+
+        for child in sorted(root.iterdir()):
             if not child.is_dir() or child.name.startswith((".", "_")):
                 continue
             metadata_file = child / METADATA_FILENAME
@@ -64,12 +90,6 @@ class SkillRegistry:
                 continue
             self._skills[metadata.name] = metadata
             self._paths[metadata.name] = child
-
-        logger.info(
-            "skill registry loaded: %d skills (errors=%d) root=%s",
-            len(self._skills), len(self._load_errors), self.root,
-        )
-        return self
 
     def register(self, metadata: SkillMetadata, path: Path | None = None) -> None:
         """运行时注册一个 Skill（测试 / 动态扩展用）。"""
@@ -112,6 +132,34 @@ class SkillRegistry:
 
 # 全局默认注册表（惰性加载）
 _registry: SkillRegistry | None = None
+
+
+def default_skills_root() -> Path:
+    """默认 Skill 根目录：`app/skills/`。"""
+    return Path(__file__).resolve().parent
+
+
+def customer_service_skills_root() -> Path:
+    """客服专属 Skill 根目录：`app/skills/customer_service/`。"""
+    return default_skills_root() / CUSTOMER_SERVICE_ROOT_NAME
+
+
+def get_customer_service_registry(refresh: bool = False) -> SkillRegistry:
+    """获取**只含客服 Skill** 的注册表。
+
+    `CustomerServiceAgent` 使用这个注册表 —— 它只扫描
+    `app/skills/customer_service/` 下的 Skill 子目录，
+    不会加载 `app/skills/` 根目录下的任何其它 Skill。
+    """
+    global _customer_service_registry
+    if _customer_service_registry is None or refresh:
+        _customer_service_registry = SkillRegistry(
+            roots=[customer_service_skills_root()]
+        ).scan()
+    return _customer_service_registry
+
+
+_customer_service_registry: SkillRegistry | None = None
 
 
 def get_registry(root: str | Path | None = None, refresh: bool = False) -> SkillRegistry:

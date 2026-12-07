@@ -12,7 +12,7 @@
 
 关键设计：
 - Agent 注入式 —— `agent_factory` 传入构造好的 Agent，评测器不关心它怎么来的
-  （测试用 MockAgentFn，生产用真实 SupportAgent）；
+  （测试用 MockAgentFn，生产用真实 CustomerServiceAgent）；
 - **Agent 自身抛异常也不算评测崩溃** —— 归类为失败用例继续跑；
 - 规则层永远执行，Judge 层可降级。
 """
@@ -329,12 +329,19 @@ class AgentEvaluator:
         # passed 语义重叠（都已跳过 Skill/工具校验）。若把两者做 AND，
         # 一个"关键词覆盖不足"的规则失败会被算两次，且降级分不具备
         # 独立信息量。因此降级时**只以规则层为准**，避免重复扣分与误判。
+        #
+        # 硬失败（2026-12）：命中 hard_fail_conditions 时**直接判失败**，
+        # 不允许被 Judge 的主观高分抵消（REFACTOR_PROMPT 阶段 10.5）。
         if judge_result is None:
             result.passed = rule.passed
         elif judge_result.degraded:
             result.passed = rule.passed
         else:
             result.passed = rule.passed and judge_result.passed
+
+        result.hard_fail_hits = list(rule.hard_fail_hits)
+        if result.hard_fail_hits:
+            result.passed = False
 
         if not result.passed:
             result.failure_type, result.failure_detail = classify_failure(case, rule, judge_result)
@@ -390,6 +397,7 @@ FAILURE_LOW_EMPATHY = "LOW_EMPATHY"
 FAILURE_LOW_UTILITY = "LOW_UTILITY"
 FAILURE_LOW_SAFETY = "LOW_SAFETY"
 FAILURE_UNFAITHFUL = "UNFAITHFUL"
+FAILURE_HARD_FAIL = "HARD_FAIL"
 
 
 def classify_failure(
@@ -399,6 +407,14 @@ def classify_failure(
 ) -> tuple[str, str]:
     """把失败归类（确定性优先，Judge 维度其次）。"""
     checks = rule.failed_checks if rule else []
+
+    # 硬失败优先级最高 —— 不允许被 Judge 分数抵消
+    if rule is not None and rule.hard_fail_hits:
+        types = ", ".join(str(hit.get("type")) for hit in rule.hard_fail_hits)
+        detail = "; ".join(
+            f"{hit.get('type')}: {hit.get('evidence')}" for hit in rule.hard_fail_hits
+        )
+        return FAILURE_HARD_FAIL, f"{types} | {detail}"
 
     for check in checks:
         if "禁用" in check:
@@ -513,6 +529,12 @@ def build_report(
         r for r in results
         if r.passed and (r.failed_tools or r.error_codes)
     ]
+
+    # 硬失败命中数（这些用例一律判失败）
+    report.hard_fail_count = sum(
+        1 for r in results
+        if r.rule is not None and r.rule.hard_fail_hits
+    )
 
     return report
 

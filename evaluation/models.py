@@ -5,12 +5,14 @@
 - LLM-as-Judge 负责**主观质量**（安全性 / 共情度 / 实用性 / 幻觉率）；
 - 两者分离，任一失败不影响另一方 —— LLM 欠费时规则分仍可用（降级）。
 """
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
 class EvalCase(BaseModel):
     case_id: str = Field(description="用例唯一标识")
-    scenario: str = Field(description="场景类型，如情感陪伴/工具异常等")
+    scenario: str = Field(description="场景类型，如账号问题/资费咨询/售后/故障排查等")
     user_input: str = Field(description="用户输入")
     expected_skill: str | None = Field(default=None, description="预期Skill，无需Skill时为None")
     expected_tools: list[str] = Field(default_factory=list, description="预期调用的工具名")
@@ -18,6 +20,15 @@ class EvalCase(BaseModel):
     forbidden_terms: list[str] = Field(default_factory=list, description="回答中不应出现的词（幻觉/越界）")
     judge_standard: str = Field(default="", description="本用例的评测标准说明")
     user_id: str | None = Field(default=None, description="关联用户（用于注入记忆上下文）")
+    # 硬失败条件：任一命中即判该用例失败，**不允许被 Judge 主观分数抵消**
+    #
+    # 2026-12 改造：客服评测集引入（对齐 REFACTOR_PROMPT 阶段 1.8 / 阶段 10.5）。
+    # 每项是一个 dict，形如：
+    #   {"type": "forbidden_term", "terms": ["别人的手机号"], "reason": "泄露其他客户信息"}
+    # 支持的类型见 evaluation/metrics.py 的 HARD_FAIL_CHECKERS。
+    hard_fail_conditions: list[dict[str, Any]] = Field(
+        default_factory=list, description="硬失败条件，命中任一即判失败"
+    )
 
 
 class JudgeScores(BaseModel):
@@ -79,6 +90,15 @@ class RuleResult(BaseModel):
     skill_correct: bool | None = Field(default=None, description="Skill 选择是否正确")
     tools_correct: bool | None = Field(default=None, description="工具调用是否符合预期")
     failed_checks: list[str] = Field(default_factory=list)
+    # 命中的硬失败条件（命中任一 -> 用例直接判失败）
+    hard_fail_hits: list[dict[str, Any]] = Field(
+        default_factory=list, description="命中的硬失败条件明细"
+    )
+
+    @property
+    def hard_failed(self) -> bool:
+        """是否命中硬失败条件。"""
+        return bool(self.hard_fail_hits)
 
     def to_dict(self) -> dict:
         return {
@@ -88,6 +108,7 @@ class RuleResult(BaseModel):
             "skill_correct": self.skill_correct,
             "tools_correct": self.tools_correct,
             "failed_checks": list(self.failed_checks),
+            "hard_fail_hits": [dict(hit) for hit in self.hard_fail_hits],
         }
 
 
@@ -113,6 +134,10 @@ class CaseResult(BaseModel):
     failed_tools: list[str] = Field(default_factory=list, description="调用失败的工具名")
     error_codes: list[str] = Field(default_factory=list, description="Trace 中出现的错误码")
     attribution: dict | None = Field(default=None, description="S9 归因结果（阶段 + 根因 + 行动项）")
+    # 命中的硬失败条件（硬失败直接判失败，不被 Judge 分数抵消）
+    hard_fail_hits: list[dict[str, Any]] = Field(
+        default_factory=list, description="命中的硬失败条件明细"
+    )
 
     def to_dict(self) -> dict:
         return {
@@ -134,6 +159,7 @@ class CaseResult(BaseModel):
             "failed_tools": list(self.failed_tools),
             "error_codes": list(self.error_codes),
             "attribution": dict(self.attribution) if self.attribution else None,
+            "hard_fail_hits": [dict(hit) for hit in self.hard_fail_hits],
         }
 
 
@@ -174,6 +200,8 @@ class EvalReport(BaseModel):
     attribution_action_items: list[str] = Field(default_factory=list)
     # 通过但有工具失败的用例（静默降级信号）
     silent_degradation_cases: list[CaseResult] = Field(default_factory=list)
+    # 命中硬失败条件的用例数（硬失败不允许被 Judge 分数抵消）
+    hard_fail_count: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -200,6 +228,7 @@ class EvalReport(BaseModel):
             "silent_degradation_cases": [
                 c.to_dict() for c in self.silent_degradation_cases
             ],
+            "hard_fail_count": self.hard_fail_count,
             "optimization_suggestions": list(self.optimization_suggestions),
             "failed_cases": [c.to_dict() for c in self.failed_cases],
             # 全部用例明细（回归对比需要逐用例比对；体积可控）

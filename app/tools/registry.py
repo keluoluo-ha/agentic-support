@@ -7,10 +7,15 @@
 
     Role（会话角色）-> 允许使用的工具集合
 
-权限模型（用户已确认：按角色/会话声明）：
-- `visitor`  访客/只读咨询：只能查，不能写文件，不能跑命令
-- `member`   普通用户（默认）：可写工作目录文件、可生成 PDF、可下载资源
-- `developer` 开发者：额外允许终端命令
+权限模型（按角色/会话声明）：
+- `customer` 客户（默认）：只能查，不能写文件，不能生成 PDF
+- `agent`    客服坐席：可写工作目录文件、可生成 PDF、可下载资源
+- `admin`    管理员：额外允许执行受限运维命令
+
+> 2026-12 改造说明：
+> 1. 角色由 visitor/member/developer 重命名为 customer/agent/admin，与目标架构一致；
+> 2. `terminal` 工具在客服场景**彻底移除**（经用户确认），
+>    工具实现文件 `app/tools/TerminalOperationTool.py` 一并删除。
 
 选择器只把**当前角色允许的工具**暴露给模型（`to_params`），
 所以越权工具模型根本看不到，而不是"看到了但被拒绝"。
@@ -28,13 +33,18 @@ logger = logging.getLogger(__name__)
 # 角色
 # ---------------------------------------------------------------------------
 
-ROLE_VISITOR = "visitor"
-ROLE_MEMBER = "member"
-ROLE_DEVELOPER = "developer"
+ROLE_CUSTOMER = "customer"
+ROLE_AGENT = "agent"
+ROLE_ADMIN = "admin"
+
+# 旧角色常量名的过渡别名（业务代码请使用上面的新名）
+ROLE_VISITOR = ROLE_CUSTOMER
+ROLE_MEMBER = ROLE_AGENT
+ROLE_DEVELOPER = ROLE_ADMIN
 
 # 角色 -> 允许的工具名
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
-    ROLE_VISITOR: (
+    ROLE_CUSTOMER: (
         "get_current_datetime",
         "web_search",
         "knowledge_base",
@@ -42,7 +52,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "ask_human",
         "terminate",
     ),
-    ROLE_MEMBER: (
+    ROLE_AGENT: (
         "get_current_datetime",
         "web_search",
         "knowledge_base",
@@ -53,7 +63,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "pdf_generate",
         "resource_download",
     ),
-    ROLE_DEVELOPER: (
+    ROLE_ADMIN: (
         "get_current_datetime",
         "web_search",
         "knowledge_base",
@@ -63,11 +73,10 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "file_operation",
         "pdf_generate",
         "resource_download",
-        "terminal",
     ),
 }
 
-DEFAULT_ROLE = ROLE_MEMBER
+DEFAULT_ROLE = ROLE_CUSTOMER
 
 
 # ---------------------------------------------------------------------------
@@ -95,7 +104,7 @@ class ToolMetadata:
     # 默认超时（秒）
     timeout: float = 30.0
     # 该工具需要的最低角色
-    min_role: str = ROLE_VISITOR
+    min_role: str = ROLE_CUSTOMER
     # 风险等级：low / medium / high
     risk: str = "low"
     # 额外标签
@@ -116,9 +125,9 @@ class ToolMetadata:
 
 # 角色等级（数字越大权限越高）
 ROLE_LEVEL: dict[str, int] = {
-    ROLE_VISITOR: 0,
-    ROLE_MEMBER: 1,
-    ROLE_DEVELOPER: 2,
+    ROLE_CUSTOMER: 0,
+    ROLE_AGENT: 1,
+    ROLE_ADMIN: 2,
 }
 
 
@@ -156,22 +165,17 @@ DEFAULT_METADATA: dict[str, ToolMetadata] = {
     "file_operation": ToolMetadata(
         name="file_operation", category=CATEGORY_FILE,
         description="在受限工作目录内读取、写入或列出文件",
-        read_only=False, timeout=15.0, min_role=ROLE_MEMBER, risk="medium",
+        read_only=False, timeout=15.0, min_role=ROLE_AGENT, risk="medium",
     ),
     "pdf_generate": ToolMetadata(
         name="pdf_generate", category=CATEGORY_FILE,
         description="生成 PDF 文档", read_only=False, timeout=60.0,
-        min_role=ROLE_MEMBER, risk="medium",
+        min_role=ROLE_AGENT, risk="medium",
     ),
     "resource_download": ToolMetadata(
         name="resource_download", category=CATEGORY_FILE,
         description="下载网络资源到本地工作目录", read_only=False, timeout=60.0,
-        min_role=ROLE_MEMBER, risk="medium",
-    ),
-    "terminal": ToolMetadata(
-        name="terminal", category=CATEGORY_EXECUTION,
-        description="执行受限终端命令", read_only=False, timeout=30.0,
-        min_role=ROLE_DEVELOPER, risk="high",
+        min_role=ROLE_AGENT, risk="medium",
     ),
 }
 

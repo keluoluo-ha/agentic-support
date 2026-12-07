@@ -4,6 +4,9 @@
 - 6.1 Skill 元数据管理（skill.yaml + instructions.md，动态加载）
 - 6.2 Skill 选择（基于意图匹配）
 - 规则通道（主）/ LLM 通道（增强）/ 降级 三条路径
+
+2026-12 客服化改造：情感类 Skill（emotional_support / relationship_advice）
+已移除，新增独立根目录下的客服 Skill（customer_service）。
 """
 from __future__ import annotations
 
@@ -18,7 +21,12 @@ from app.skills.metadata import (
     load_metadata_file,
     parse_simple_yaml,
 )
-from app.skills.registry import SkillRegistry, get_registry
+from app.skills.registry import (
+    SkillRegistry,
+    customer_service_skills_root,
+    get_customer_service_registry,
+    get_registry,
+)
 from app.skills.selector import SkillSelection, SkillSelector
 from tests.fakes import FakeLLM
 
@@ -75,8 +83,9 @@ def test_metadata_roundtrip():
 
 
 def test_real_skill_files_parse():
-    """实际落盘的 4 个 skill.yaml 必须都能解析。"""
-    for directory in sorted(SKILL_ROOT.iterdir()):
+    """实际落盘的 skill.yaml 必须都能解析。"""
+    checked = 0
+    for directory in sorted(SKILL_ROOT.rglob("*")):
         if not directory.is_dir():
             continue
         metadata_file = directory / "skill.yaml"
@@ -86,6 +95,8 @@ def test_real_skill_files_parse():
         assert metadata.name, f"{directory.name} 缺少 name"
         assert metadata.keywords, f"{directory.name} 缺少 keywords"
         assert metadata.version
+        checked += 1
+    assert checked >= 3
 
 
 # ---------------------------------------------------------------------------
@@ -93,22 +104,38 @@ def test_real_skill_files_parse():
 # ---------------------------------------------------------------------------
 
 def test_registry_scans_all_skills():
+    """默认注册表只包含通用 Skill，情感 Skill 已下线。"""
     registry = get_registry(refresh=True)
-    assert len(registry) >= 4
     assert registry.load_errors == []
-    for name in ("emotional_support", "relationship_advice",
-                 "daily_consultation", "document_processing"):
+    for name in ("daily_consultation", "document_processing"):
         assert registry.has(name), f"缺少 skill: {name}"
         assert registry.path_of(name) is not None
+    # 情感 Skill 已彻底移除
+    assert not registry.has("emotional_support")
+    assert not registry.has("relationship_advice")
+
+
+def test_customer_service_registry_is_isolated():
+    """客服注册表只含客服 Skill，不会加载其它根目录的 Skill。"""
+    registry = get_customer_service_registry(refresh=True)
+    assert registry.has("customer_service")
+    assert not registry.has("daily_consultation")
+    assert not registry.has("document_processing")
+    assert not registry.has("emotional_support")
+    assert registry.load_errors == []
+
+
+def test_customer_service_skills_root_exists():
+    assert customer_service_skills_root().exists()
 
 
 def test_registry_get_and_by_scenario():
-    registry = get_registry(refresh=True)
-    metadata = registry.get("emotional_support")
+    registry = get_customer_service_registry(refresh=True)
+    metadata = registry.get("customer_service")
     assert metadata is not None
     assert metadata.description
-    emotional = registry.by_scenario("emotional")
-    assert any(s.name == "emotional_support" for s in emotional)
+    service = registry.by_scenario("customer_service")
+    assert any(s.name == "customer_service" for s in service)
 
 
 def test_registry_skips_broken_skill(tmp_path):
@@ -140,16 +167,13 @@ def test_registry_disabled_skill_not_registered(tmp_path):
 
 @pytest.fixture()
 def selector():
-    return SkillSelector(get_registry(refresh=True), default_skill="emotional_support", llm=None)
+    return SkillSelector(get_customer_service_registry(refresh=True), default_skill="customer_service", llm=None)
 
 
 @pytest.mark.parametrize(("text", "expected"), [
-    ("我最近很焦虑，压力好大怎么办", "emotional_support"),
-    ("我好难过，感觉自己什么都做不好", "emotional_support"),
-    ("我和对象最近老吵架，该怎么办", "relationship_advice"),
-    ("怎么修改密码", "daily_consultation"),
-    ("退款流程是什么", "daily_consultation"),
-    ("帮我生成一份 PDF 报告", "document_processing"),
+    ("我要转人工客服", "customer_service"),
+    ("我的订单要退款，怎么处理", "customer_service"),
+    ("我要投诉这个问题", "customer_service"),
 ])
 def test_rule_channel_selects_expected_skill(selector, text, expected):
     selection = selector.select(text)
@@ -160,15 +184,15 @@ def test_rule_channel_selects_expected_skill(selector, text, expected):
 def test_rule_channel_works_without_llm(selector):
     """规则通道完全不依赖 LLM。"""
     assert selector.llm is None
-    selection = selector.select("我好难过")
-    assert selection.skill_name == "emotional_support"
+    selection = selector.select("我要转人工")
+    assert selection.skill_name == "customer_service"
     assert selection.is_confident
 
 
 def test_no_match_falls_back_to_default(selector):
     selection = selector.select("zzzz qqqq")
     assert selection.channel == "default"
-    assert selection.skill_name == "emotional_support"
+    assert selection.skill_name == "customer_service"
     assert selection.confidence < 0.5
 
 
@@ -185,9 +209,9 @@ def test_match_score_deduplicates_case_insensitive_keywords():
 
 
 def test_match_score_intent_regex_gives_higher_weight():
-    metadata = SkillMetadata(name="t", keywords=["焦虑"], intents=["(焦虑).*(怎么办)"])
-    keyword_only, _ = metadata.match_score("我有点焦虑")
-    both, _ = metadata.match_score("我焦虑怎么办")
+    metadata = SkillMetadata(name="t", keywords=["退款"], intents=["(退款).*(怎么办)"])
+    keyword_only, _ = metadata.match_score("我要退款")
+    both, _ = metadata.match_score("我要退款怎么办")
     assert both > keyword_only
 
 
@@ -211,11 +235,11 @@ def test_priority_breaks_ties():
 # ---------------------------------------------------------------------------
 
 def test_llm_channel_used_when_no_rule_match():
-    llm = FakeLLM(["relationship_advice"])
-    selector = SkillSelector(get_registry(refresh=True), llm=llm)
+    llm = FakeLLM(["customer_service"])
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=llm)
     selection = selector.select("zzz qqq 完全没有关键词")
     assert selection.channel == "llm"
-    assert selection.skill_name == "relationship_advice"
+    assert selection.skill_name == "customer_service"
 
 
 def test_llm_channel_passes_message_objects():
@@ -231,23 +255,23 @@ def test_llm_channel_passes_message_objects():
     class CapturingLLM:
         def ask_tool(self, messages, system_msgs=None, tools=None):
             captured["messages"] = messages
-            return type("R", (), {"content": "emotional_support"})()
+            return type("R", (), {"content": "customer_service"})()
 
-    selector = SkillSelector(get_registry(refresh=True), llm=CapturingLLM())
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=CapturingLLM())
     selection = selector.select("zzz qqq 完全没有关键词")
 
     assert selection.channel == "llm"
-    assert selection.skill_name == "emotional_support"
+    assert selection.skill_name == "customer_service"
     # 传的是 Message 对象，且能被 LLM 层序列化
     assert all(isinstance(m, Message) for m in captured["messages"])
     assert captured["messages"][0].to_dict()["role"] == "user"
-    assert "emotional_support" in captured["messages"][0].content
+    assert "customer_service" in captured["messages"][0].content
 
 
 def test_llm_channel_uses_owner_current_llm():
     """回归测试：selector 必须用 owner（Agent）**当前**的 llm。
 
-    曾经的 Bug：SupportAgent 在构造时把 `self.llm` 传给 selector，
+    曾经的 Bug：CustomerServiceAgent 在构造时把 `self.llm` 传给 selector，
     之后 Agent 的 llm 被替换成 FakeLLM，selector 仍持有旧的真实 LLM
     -> 以为在用 Mock，实际在调真实付费接口（且欠费时静默降级，掩盖了问题）。
     """
@@ -255,15 +279,15 @@ def test_llm_channel_uses_owner_current_llm():
 
     class Owner:
         def __init__(self):
-            self.llm = FakeLLM(["relationship_advice"])
+            self.llm = FakeLLM(["customer_service"])
 
     owner = Owner()
-    selector = SkillSelector(get_registry(refresh=True), owner=owner)
+    selector = SkillSelector(get_customer_service_registry(refresh=True), owner=owner)
     assert selector.llm is None  # 没显式传 llm
 
     selection = selector.select("zzz qqq 完全没有关键词")
     assert selection.channel == "llm"
-    assert selection.skill_name == "relationship_advice"
+    assert selection.skill_name == "customer_service"
     # 用的确实是 owner 的 llm
     assert len(owner.llm.calls) == 1
 
@@ -272,7 +296,7 @@ def test_llm_channel_reflects_llm_replacement():
     """owner 换 llm 后，selector 要立刻用新的。"""
     class Owner:
         def __init__(self):
-            self.llm = FakeLLM(["emotional_support"])
+            self.llm = FakeLLM(["customer_service"])
 
     owner = Owner()
     selector = SkillSelector(get_registry(refresh=True), owner=owner)
@@ -291,19 +315,19 @@ def test_llm_channel_handles_dict_response():
 
     class DictLLM:
         def ask_tool(self, messages, system_msgs=None, tools=None):
-            return {"content": "relationship_advice"}
+            return {"content": "customer_service"}
 
-    selector = SkillSelector(get_registry(refresh=True), llm=DictLLM())
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=DictLLM())
     selection = selector.select("zzz qqq")
     assert selection.channel == "llm"
-    assert selection.skill_name == "relationship_advice"
+    assert selection.skill_name == "customer_service"
 
 
 def test_llm_channel_parses_name_with_extra_text():
-    llm = FakeLLM(["根据你的描述，我选择 emotional_support 这个技能"])
-    selector = SkillSelector(get_registry(refresh=True), llm=llm)
+    llm = FakeLLM(["根据你的描述，我选择 customer_service 这个技能"])
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=llm)
     selection = selector.select("zzz qqq")
-    assert selection.skill_name == "emotional_support"
+    assert selection.skill_name == "customer_service"
 
 
 def test_llm_failure_degrades_to_fallback_not_crash():
@@ -313,7 +337,7 @@ def test_llm_failure_degrades_to_fallback_not_crash():
         def ask_tool(self, messages, system_msgs=None, tools=None):
             raise RuntimeError("Error code: 400 - Arrearage (欠费)")
 
-    selector = SkillSelector(get_registry(refresh=True), llm=BrokenLLM())
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=BrokenLLM())
     selection = selector.select("zzz qqq 完全没有关键词")
     assert selection.channel == "fallback"
     assert selection.llm_error is not None
@@ -322,7 +346,7 @@ def test_llm_failure_degrades_to_fallback_not_crash():
 
 def test_llm_empty_response_degrades():
     llm = FakeLLM([""])
-    selector = SkillSelector(get_registry(refresh=True), llm=llm)
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=llm)
     selection = selector.select("zzz qqq")
     assert selection.channel in ("fallback", "default")
     assert selection.skill_name
@@ -330,15 +354,15 @@ def test_llm_empty_response_degrades():
 
 def test_llm_unparsable_response_degrades():
     llm = FakeLLM(["!!!完全无法识别!!!"])
-    selector = SkillSelector(get_registry(refresh=True), llm=llm)
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=llm)
     selection = selector.select("zzz qqq")
     assert selection.channel in ("fallback", "default")
     assert selection.skill_name
 
 
 def test_use_llm_false_skips_llm_entirely():
-    llm = FakeLLM(["relationship_advice"])
-    selector = SkillSelector(get_registry(refresh=True), llm=llm)
+    llm = FakeLLM(["customer_service"])
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=llm)
     selection = selector.select("zzz qqq", use_llm=False)
     assert selection.channel == "default"
 
@@ -350,8 +374,8 @@ def test_constructor_use_llm_false_is_respected():
     语义变成"None 时一律走 LLM 通道"，导致构造参数被静默忽略。
     调用方（包括测试）无法关闭 LLM 通道。
     """
-    llm = FakeLLM(["relationship_advice"])
-    selector = SkillSelector(get_registry(refresh=True), llm=llm, use_llm=False)
+    llm = FakeLLM(["customer_service"])
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=llm, use_llm=False)
     selection = selector.select("zzz qqq")
     assert selection.channel == "default", "use_llm=False 时不应走 LLM 通道"
     assert llm.calls == [], "use_llm=False 时不应发起 LLM 调用"
@@ -359,11 +383,11 @@ def test_constructor_use_llm_false_is_respected():
 
 def test_constructor_use_llm_true_still_uses_llm():
     """对称验证：use_llm=True 时 LLM 通道仍可走。"""
-    llm = FakeLLM(["relationship_advice"])
-    selector = SkillSelector(get_registry(refresh=True), llm=llm, use_llm=True)
+    llm = FakeLLM(["customer_service"])
+    selector = SkillSelector(get_customer_service_registry(refresh=True), llm=llm, use_llm=True)
     selection = selector.select("zzz qqq")
     assert selection.channel == "llm"
-    assert selection.skill_name == "relationship_advice"
+    assert selection.skill_name == "customer_service"
 
 
 # ---------------------------------------------------------------------------
@@ -371,49 +395,48 @@ def test_constructor_use_llm_true_still_uses_llm():
 # ---------------------------------------------------------------------------
 
 def test_loader_reads_instructions():
-    loader = SkillLoader(get_registry(refresh=True))
-    loaded = loader.load("emotional_support")
+    loader = SkillLoader(get_customer_service_registry(refresh=True))
+    loaded = loader.load("customer_service")
     assert loaded is not None
-    assert "情绪" in loaded.instructions
+    assert "客服" in loaded.instructions
     assert loaded.version
-    assert "web_search" in loaded.tools
     assert "knowledge_base" in loaded.tools
 
 
 def test_loader_missing_skill_returns_none():
-    loader = SkillLoader(get_registry(refresh=True))
+    loader = SkillLoader(get_customer_service_registry(refresh=True))
     assert loader.load("no_such_skill") is None
 
 
 def test_loader_caches_and_invalidates():
-    loader = SkillLoader(get_registry(refresh=True))
-    loader.load("emotional_support")
-    assert "emotional_support" in loader.loaded_names()
-    loader.invalidate("emotional_support")
-    assert "emotional_support" not in loader.loaded_names()
+    loader = SkillLoader(get_customer_service_registry(refresh=True))
+    loader.load("customer_service")
+    assert "customer_service" in loader.loaded_names()
+    loader.invalidate("customer_service")
+    assert "customer_service" not in loader.loaded_names()
 
 
 def test_loader_truncates_long_instructions():
-    loader = SkillLoader(get_registry(refresh=True), max_instruction_chars=10)
-    loaded = loader.load("emotional_support")
+    loader = SkillLoader(get_customer_service_registry(refresh=True), max_instruction_chars=10)
+    loaded = loader.load("customer_service")
     assert loaded.truncated is True
     assert len(loaded.instructions) == 10
 
 
 def test_loader_build_context_contains_skill_name():
-    loader = SkillLoader(get_registry(refresh=True))
-    loaded = loader.load("emotional_support")
+    loader = SkillLoader(get_customer_service_registry(refresh=True))
+    loaded = loader.load("customer_service")
     context = loader.build_context([loaded])
-    assert "emotional_support" in context
+    assert "customer_service" in context
     assert "推荐工具" in context
 
 
 def test_loader_context_empty_for_no_skills():
-    loader = SkillLoader(get_registry(refresh=True))
+    loader = SkillLoader(get_customer_service_registry(refresh=True))
     assert loader.build_context([]) == ""
 
 
 def test_loader_load_many():
-    loader = SkillLoader(get_registry(refresh=True))
-    loaded = loader.load_many(["emotional_support", "relationship_advice", "nope"])
-    assert len(loaded) == 2
+    loader = SkillLoader(get_customer_service_registry(refresh=True))
+    loaded = loader.load_many(["customer_service", "no_such_skill", "nope"])
+    assert len(loaded) == 1

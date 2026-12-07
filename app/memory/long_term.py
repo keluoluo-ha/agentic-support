@@ -8,6 +8,13 @@
 - `LongTermMemoryStore.recall()` —— 召回上下文（情景 + 语义 + 画像）；
 - `LongTermMemoryStore.build_context()` —— 生成可直接注入模型的上下文文本。
 
+2026-12 改造说明
+----------------
+- **移除** 对 `EmotionProfile`（情感画像）的读取 —— 情感业务已整体移除；
+- 画像改为**可插拔的 Profile Provider**（`app/memory/profile_provider.py`）：
+  默认 `NullProfileProvider`（返回空），阶段 4 接入 CRM 后替换为
+  `CustomerProfileProvider`（脱敏摘要）。
+
 设计原则：
 - **best-effort**：记忆读写失败**绝不能影响对话主链路**（全部 try/except 兜底）；
 - **可降级**：DB 不可用时返回空上下文，Agent 照常工作；
@@ -24,6 +31,11 @@ from typing import Any
 from sqlalchemy import delete, select
 
 from app.memory.models import MemoryFact, MemoryLongTerm
+from app.memory.profile_provider import (
+    NullProfileProvider,
+    ProfileProvider,
+    render_customer_context,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,12 +63,26 @@ class RecalledMemory:
 class LongTermMemoryStore:
     """长期记忆存取。"""
 
-    def __init__(self, session_factory=None):
+    def __init__(
+        self,
+        session_factory=None,
+        profile_provider: ProfileProvider | None = None,
+    ):
         if session_factory is None:
             from app.db.session import SessionLocal
 
             session_factory = SessionLocal
         self._session_factory = session_factory
+        # 可插拔画像提供者（阶段 4 接入 CRM 客户上下文）
+        self._profile_provider: ProfileProvider = profile_provider or NullProfileProvider()
+
+    @property
+    def profile_provider(self) -> ProfileProvider:
+        return self._profile_provider
+
+    def set_profile_provider(self, provider: ProfileProvider) -> None:
+        """替换画像提供者（阶段 4 接入 CRM 时由 AgentFactory 注入）。"""
+        self._profile_provider = provider or NullProfileProvider()
 
     # -- 写入 ---------------------------------------------------------------
     def save_summary(
@@ -68,7 +94,6 @@ class LongTermMemoryStore:
         task_id: str | None = None,
         key_points: list[str] | None = None,
         topics: list[str] | None = None,
-        emotion_tags: list[str] | None = None,
         importance: int = 3,
     ) -> int | None:
         """写入一条情景记忆。返回主键 id。"""
@@ -83,7 +108,6 @@ class LongTermMemoryStore:
                     summary=summary[:4000],
                     key_points=json.dumps(key_points or [], ensure_ascii=False),
                     topics=",".join(topics) if topics else None,
-                    emotion_tags=",".join(emotion_tags) if emotion_tags else None,
                     importance=max(1, min(5, importance)),
                 )
                 db.add(record)
@@ -181,7 +205,6 @@ class LongTermMemoryStore:
                         "summary": row.summary,
                         "key_points": _safe_json_list(row.key_points),
                         "topics": _split_csv(row.topics),
-                        "emotion_tags": _split_csv(row.emotion_tags),
                         "importance": row.importance,
                         "created_at": row.created_at.isoformat() if row.created_at else None,
                     })
@@ -202,42 +225,27 @@ class LongTermMemoryStore:
                         "confidence": row.confidence,
                     })
 
-                # 画像
-                if include_profile:
-                    result.profile = self._load_profile(db, user_id)
         except Exception:
             logger.exception("recall long-term memory failed user_id=%s", user_id)
+
+        # 画像（可插拔 Provider）—— 失败降级为空，不影响主链路
+        if include_profile:
+            try:
+                result.profile = self._profile_provider.load_profile(user_id)
+            except Exception:
+                logger.exception("load customer profile failed user_id=%s", user_id)
+                result.profile = {}
 
         return result
 
     @staticmethod
     def _load_profile(db, user_id: str) -> dict[str, Any]:
-        """读取情感画像（第六阶段 5.3）。"""
-        try:
-            from app.db.models import EmotionProfile
+        """已废弃：情感画像读取。
 
-            row = db.execute(
-                select(EmotionProfile).where(EmotionProfile.user_id == user_id)
-            ).scalar_one_or_none()
-            if row is None:
-                return {}
-            return {
-                "emotion_score": row.current_emotion_score,
-                "emotion_tags": _split_csv(row.emotion_tags),
-                "problem_topics": _split_csv(row.problem_topics),
-                "emotion_trend": row.emotion_trend,
-                "trend_summary": row.trend_summary,
-                "pressure_level": row.pressure_level,
-                "risk_level": row.risk_level,
-                "consultation_count": row.consultation_count,
-                "latest_effect_level": row.latest_effect_level,
-                "last_consultation_at": (
-                    row.last_consultation_at.isoformat() if row.last_consultation_at else None
-                ),
-            }
-        except Exception:
-            logger.exception("load emotion profile failed user_id=%s", user_id)
-            return {}
+        2026-12：情感业务移除，画像改为可插拔 Profile Provider，
+        由 `LongTermMemoryStore._profile_provider` 提供脱敏客户上下文。
+        """
+        return {}
 
     # -- 上下文生成 ---------------------------------------------------------
     def build_context(self, user_id: str, *, max_chars: int = 1500) -> str:
@@ -250,33 +258,17 @@ class LongTermMemoryStore:
 
     @staticmethod
     def render_context(recalled: RecalledMemory, *, max_chars: int = 1500) -> str:
-        """把召回结果渲染成上下文文本。"""
+        """把召回结果渲染成上下文文本。
+
+        2026-12：第①块由"用户画像（情感）"改为"客户上下文（脱敏）"，
+        由 `render_customer_context` 按白名单渲染。
+        """
         blocks: list[str] = []
 
-        # ① 画像（优先，always 注入）
-        profile = recalled.profile
-        if profile:
-            lines = ["## 用户画像"]
-            score = profile.get("emotion_score")
-            if score is not None:
-                lines.append(f"- 当前情绪评分：{score}/100")
-            emotion_tags = profile.get("emotion_tags") or []
-            if emotion_tags:
-                lines.append(f"- 情绪标签：{', '.join(emotion_tags)}")
-            topics = profile.get("problem_topics") or []
-            if topics:
-                lines.append(f"- 长期关注的问题：{', '.join(topics)}")
-            if profile.get("emotion_trend"):
-                lines.append(f"- 情绪趋势：{profile['emotion_trend']}")
-            if profile.get("trend_summary"):
-                lines.append(f"- 趋势说明：{profile['trend_summary']}")
-            if profile.get("pressure_level"):
-                lines.append(f"- 压力水平：{profile['pressure_level']}")
-            if profile.get("risk_level"):
-                lines.append(f"- 风险等级：{profile['risk_level']}")
-            if profile.get("consultation_count"):
-                lines.append(f"- 历史咨询次数：{profile['consultation_count']}")
-            blocks.append("\n".join(lines))
+        # ① 客户上下文（优先，always 注入；脱敏摘要）
+        context_lines = render_customer_context(recalled.profile)
+        if context_lines:
+            blocks.append("\n".join(context_lines))
 
         # ② 语义记忆（稳定事实）
         facts = recalled.facts

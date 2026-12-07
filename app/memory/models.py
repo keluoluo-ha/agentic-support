@@ -55,7 +55,8 @@ class MemoryLongTerm(Base):
     summary: Mapped[str] = mapped_column(Text, nullable=False, default='', comment='会话摘要')
     key_points: Mapped[str | None] = mapped_column(Text, comment='关键点（JSON数组字符串）')
     topics: Mapped[str | None] = mapped_column(Text, comment='涉及的话题标签（逗号分隔）')
-    emotion_tags: Mapped[str | None] = mapped_column(Text, comment='情绪标签（逗号分隔）')
+    # 2026-12：原 `emotion_tags`（情绪标签）随情感业务一并移除。
+    # 数据库物理列保留（不做 DROP COLUMN），但 ORM 不再映射、不再读写。
 
     # 治理维度
     importance: Mapped[int] = mapped_column(Integer, nullable=False, default=3,

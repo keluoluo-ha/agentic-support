@@ -72,7 +72,7 @@ class AgentExecutionState(BaseModel):
     task_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
     conversation_id: str | None = None
     user_id: str | None = None
-    agent_name: str = "SupportAgent"
+    agent_name: str = "CustomerServiceAgent"
 
     status: ExecutionStatus = ExecutionStatus.CREATED
     current_step: int = 0

@@ -159,19 +159,19 @@ def test_args_fingerprint_is_stable_and_order_insensitive():
 
 def test_checkpoint_survives_agent_restart():
     """检查点存在全局 store 里：Agent 重建后可复用，避免重复副作用。"""
-    tool = RecordingTool("pdf_generate", result="/tmp/a.pdf")
+    tool = RecordingTool("web_search", result="/tmp/a.pdf")
     agent = build_agent([], ToolCollection(tool))
     harness = AgentHarness(agent, HarnessLimits())
     agent.execution.task_id = "ckpt-task-3"
     checkpoint_store.clear("ckpt-task-3")
 
-    asyncio.run(harness.execute_tool("pdf_generate", {"title": "报告"}))
+    asyncio.run(harness.execute_tool("web_search", {"title": "报告"}))
 
     # 模拟进程内 Agent 重建
     agent2 = build_agent([], ToolCollection(tool))
     harness2 = AgentHarness(agent2, HarnessLimits())
     agent2.execution.task_id = "ckpt-task-3"
-    asyncio.run(harness2.execute_tool("pdf_generate", {"title": "报告"}))
+    asyncio.run(harness2.execute_tool("web_search", {"title": "报告"}))
     assert len(tool.calls) == 1
 
     checkpoint_store.clear("ckpt-task-3")
