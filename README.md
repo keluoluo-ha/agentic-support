@@ -30,10 +30,12 @@
 | 模块 | 说明 |
 |---|---|
 | 🧠 手写 ReAct Agent | `BaseAgent → ReActAgent → ToolCallAgent → CustomerServiceAgent`，未使用 LangChain AgentExecutor |
-| 🎯 Skill 路由 | 规则通道（零 LLM 调用）+ LLM 择优 + 自动降级；Skill 配置文件驱动、**新增无需改代码**；客服 Skill **独立根目录隔离** |
+| 🎯 Skill 路由 | 规则通道（零 LLM 调用）+ LLM 择优 + **reconcile 裁决** + 自动降级；Skill 配置文件驱动、**新增无需改代码**；客服 Skill **独立根目录隔离**；**四段式回答结构** |
 | 🔐 工具权限治理 | 按角色（customer / agent / admin）过滤工具可见性，越权工具模型**根本看不到**；文件工具工作目录隔离 + 敏感文件黑名单；**无 `terminal` 工具**；**HTTP 请求参数 `role` 不可信，一律最低权限** |
 | 🧩 执行控制层 | 轻量 Harness：步数上限、工具次数、单次超时、总超时、任务取消、检查点复用 |
 | 🚪 统一执行入口 | `AgentRunner` 收拢构造/落库/SSE/持久化；ContextVar 贯穿 task_id / user_id，子 Agent 自动继承 |
+| 📝 提示词注册表 | 提示词外置为 **YAML + 版本 + 契约**，哈希入 Trace；**AgentFactory** 按配置装配 Agent |
+| 🧠 记忆治理 | 长期记忆写入前**脱敏 + 实时业务事实过滤 + 冲突按来源优先级裁决** |
 | 💬 多轮上下文 | 按 `chatId` 加载最近 6 轮历史 + 请求结束写回，模型能记住上一轮说了什么 |
 | 💾 三层记忆 | 短期 token 预算窗口 + 长期情景/语义记忆（MySQL 独立表）+ **可插拔客户上下文（脱敏摘要）** |
 | 📚 RAG 统一检索 | 自适应相似度阈值（0.30 → 0.15 → 0.05）、多集合覆盖、内容去重、引用标注 |
@@ -136,11 +138,14 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 │   │   ├── checkpoint.py       #   检查点
 │   │   ├── task_store.py       #   任务持久化
 │   │   ├── trace_store.py      #   轨迹持久化
-│   │   └── run_state_store.py  #   续跑状态
+│   │   ├── run_state_store.py  #   续跑状态
+│   │   └── factory.py          #   ★ AgentFactory：按配置装配 Agent
+│   ├── prompt_templates/       # ★ 提示词 YAML（id / version / 契约）
+│   ├── prompts_registry.py     # ★ 提示词注册表（加载 + 哈希 + 降级）
 │   ├── skills/                 # ★ Skill 系统（客服 Skill 独立根目录）
 │   ├── tools/                  # ★ 工具集 + 注册表与权限治理（无 terminal）
-│   ├── memory/                 # ★ 三层记忆 + 可插拔 Profile Provider
-│   ├── rag/                    # RAG 检索 + 统一检索层 + 客服离线评测
+│   ├── memory/                 # ★ 三层记忆 + Profile Provider + 记忆治理
+│   ├── rag/                    # RAG 检索 + 统一检索层 + 编排层 + 索引器 + 离线评测
 │   ├── chatmemory/             # File / MySQL 对话记忆
 │   ├── mq/                     # RabbitMQ 工单事件、发布者、消费者
 │   ├── services/               # 业务服务层
@@ -171,8 +176,10 @@ python -m pytest tests/ -q
 | `test_skills.py` / `test_skill_*_integration.py` / `test_skill_api.py` | Skill 路由、指令注入、**客服 Skill 根目录隔离** |
 | `test_tool_registry.py` / `test_tool_audit.py` / `test_tool_role_*.py` | 工具权限、文件安全、审计、**terminal 不可达**、**HTTP role 参数被忽略** |
 | `test_agent_runner.py` | **AgentRunner / ContextVar / 多轮上下文 / 提示词哈希** |
-| `test_memory*.py` | 三层记忆、DB 集成、持久化、**客户上下文脱敏** |
-| `test_rag_retriever.py` / `test_rag_eval.py` | 统一检索、客服知识库离线评测 |
+| `test_agent_factory.py` | **AgentFactory 按配置装配 Agent** |
+| `test_prompts_registry.py` | **提示词 YAML 解析 / 哈希 / 降级回退** |
+| `test_memory*.py` | 三层记忆、DB 集成、持久化、**客户上下文脱敏**、**记忆治理** |
+| `test_rag_retriever.py` / `test_rag_eval.py` / `test_rag_orchestrator.py` / `test_rag_indexer.py` | 统一检索、客服知识库离线评测、**编排层**、**索引分类元数据** |
 | `test_evaluation.py` / `test_attribution_regression.py` | 评测规则、Judge、**硬失败条件**、归因、回归对比 |
 | `test_e2e_integration.py` | **全链路联调**（SSE → Agent → Skill → 工具 → 记忆 → Trace → 评测） |
 

@@ -1,10 +1,13 @@
-# RAG 统一检索层
+# RAG 统一检索层 + 编排层
 
 > 第七阶段（任务书第七阶段）交付物。位置：`app/rag/retriever.py`
 >
 > **2026-12 客服化改造**：`love_knowledge`（恋爱知识库）已删除；
 > `status`（单身/恋爱/已婚）过滤改为 `category`（售后政策/产品说明/产品常见问题）；
 > 评测集由恋爱场景改为客服场景。
+>
+> **2026-12 阶段 3.4/3.5 改造**：新增 `orchestrator.py`（编排层）、
+> `indexer.py`（索引器）；分类元数据写入链路已修复。
 
 ## 交付内容
 
@@ -15,6 +18,8 @@
 | 7.3 去重 | ✅ |
 | 7.4 引用标注 | ✅ |
 | 7.5 评测集扩充到 30~50 条 | ✅（35 条客服用例） |
+| 3.4 RAG 编排层（规划→改写→检索→重排→四段式） | ✅ |
+| 3.5 知识索引（分类元数据闭环 + 集合隔离） | ✅ |
 
 ## 一、为什么要统一
 
@@ -184,12 +189,66 @@ DashScope Embedding 调用失败: status=400 code=Arrearage message=Access denie
 ## 七、索引重建
 
 ```bash
-python -m app.rag.vector_store       # 重建 rag_knowledge / product_knowledge
+python -m app.rag.indexer             # 增量（默认，不清库）
+python -m app.rag.indexer --recreate  # 全量重建（会清空集合）
 ```
 
 > ⚠️ 需要 DashScope Embedding 可用。
+>
+> **默认不预删除集合**：改造前 `save_to_pgvector` 硬编码 `pre_delete_collection=True`，
+> 索引中途失败（欠费/断网）就会把知识库清空，生产环境的检索直接退化成
+> "什么都查不到"。`--recreate` 保留了这个能力，但改成显式开关。
 
-## 八、测试
+### 分类元数据（阶段 3.5 修复）
+
+**改造前 `load_all_markdown()` 只写 `keywords`，从不写 `category`** ——
+而检索端的 category 过滤、编排层的分类规划、评测的 `CategoryAcc@1`
+全都依赖它。**整条分类过滤链路在索引端是断的**。
+
+现在由 `KnowledgeIndexer.load_documents()` 统一写入：
+
+| 元数据 | 来源 |
+|---|---|
+| `category` | 文件名登记 → 标题线索 → 默认（产品说明） |
+| `source` | 文件名 |
+| `section` | 块所属小节序号（用于引用标注"第 N 节"） |
+| `keywords` | 关键词提取（原有） |
+
+分类映射（`app/rag/indexer.py`）：
+
+| 来源文件 | 分类 |
+|---|---|
+| `return_policy.md` / `pricing_plan.md` / `account_security.md` / `service_scripts.md` | 售后政策 |
+| `technical_support.md` / `product_faq.md` | 产品常见问题 |
+| 其余 | 产品说明 |
+
+> `pricing_plan`（资费）和 `account_security`（账号安全）归**售后政策**
+> 而非"产品说明"：用户问资费标准时要引用的是**条款**（有条件限制、有效期），
+> 不是功能介绍。放错分类会让过滤把正确条款滤掉。
+
+## 八、RAG 编排层（阶段 3.4）
+
+`RAGSearchTool` 不再直接调检索器，走 `RagOrchestrator`：
+
+```
+查询规划 → 查询改写 → 多路检索 → 重排 → 四段式结构化
+```
+
+| 阶段 | 做什么 | 关键取舍 |
+|---|---|---|
+| **查询规划** | 判断要不要检索（寒暄不查）、选 `category`、拆多意图子查询 | 纯规则，零 LLM 调用 |
+| **查询改写** | 口语 → 知识库用语（"退钱"→"退款"） | 按口语词长度降序替换，避免"退款钱" |
+| **多路检索** | 按分数取并集 | 不是拼接 —— 拼接会让第一路的噪声挤掉后面的好结果 |
+| **重排** | 分类匹配加成 + 关键词覆盖加成 | 分类匹配是关键：政策类文档应优先于 FAQ 类 |
+| **四段式** | ① 直接回答 ② 依据 ③ 补充说明 ④ 后续建议 | 结构上的必填项，不靠模型自觉 |
+
+**四段式**（`FOUR_SECTION_TEMPLATE`，注入 Skill 上下文）把客服最常见的两个失误
+（"说了结论但说不清依据"、"漏掉条件限制导致用户误操作"）变成结构上的必填项。
+
+**重排的来源上限**：同一份来源最多贡献 2 条 —— 避免一份长文档的多个分块
+占满 top-k，把其它有用的依据挤掉。
+
+## 九、测试
 
 ```bash
 python -m pytest tests/test_rag_retriever.py tests/test_rag_eval.py -v
@@ -199,6 +258,8 @@ python -m pytest tests/test_rag_retriever.py tests/test_rag_eval.py -v
 |---|---|
 | `test_rag_retriever.py` | 阈值/去重/多集合/引用/**category 过滤**/工具接入（假向量库） |
 | `test_rag_eval.py` | 客服评测集质量约束 + 评测链路（假向量库） |
+| `test_rag_orchestrator.py` | 查询规划/查询改写/重排/四段式/整条流水线（假向量库） |
+| `test_rag_indexer.py` | 分类推导/元数据写入/集合名共用/预删除开关 |
 
 **全部离线，零真实调用。**
 

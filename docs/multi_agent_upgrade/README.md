@@ -18,6 +18,14 @@
 | 11 | [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md) | 11 条 ADR：备选方案、决策、理由、风险 |
 | 12 | [REFACTOR_PROMPT.md](REFACTOR_PROMPT.md) | 可直接复制给编码 Agent 的完整改造 prompt（纪律、阶段任务、验收标准、汇报格式） |
 
+### 阶段汇报
+
+| 阶段 | 文档 | 结论 |
+|---|---|---|
+| 阶段 1 | [STAGE1_REPORT.md](STAGE1_REPORT.md) | 情感业务整体移除，客服化基础完成 |
+| 阶段 2 | [STAGE2_REPORT.md](STAGE2_REPORT.md) | AgentRunner 统一入口 + ContextVar + 角色鉴权修复 |
+| 阶段 3 | [STAGE3_REPORT.md](STAGE3_REPORT.md) | 提示词注册表 + Skill 领域拆分 + 记忆治理 + RAG 编排层 |
+
 ## 核心结论
 
 1. **现状**：一个工程化程度较高的单 Agent 运行时（循环 + Harness + 状态 + 轨迹 + 工具治理 + Skill 路由 + 三层记忆 + RAG + 评测），业务层是情感咨询。存在 4 个必须先修的基础问题：流式路径不注入长期记忆、跨请求无对话历史、角色由客户端参数决定、无身份认证。
