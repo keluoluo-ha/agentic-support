@@ -67,16 +67,23 @@
 
 ## 二、一次请求的完整数据流
 
-以 `GET /api/ai/manus/chat?message=...&role=customer` 为例：
+以 `GET /api/ai/manus/chat?message=...&chatId=...` 为例：
+
+> **2026-12 阶段 2**：请求参数 `role` **不再被信任**。鉴权接入前一律按最低权限
+> （customer）执行 —— 客户端可以自行声明权限等于没有权限控制。
+> 需要更高权限的调用方走进程内调用（`AgentRunner` 直接传 `role=`）。
 
 ```
- 1. normalize_role(role)              非法值降级为 customer（不放大权限）
- 2. CustomerServiceAgent(role=...)    装配工具集（按角色过滤）+ 客服 Skill 根目录
- 3. AgentHarness(agent, DEFAULT_LIMITS)
+ 0. AgentRunner.run_stream(RunRequest)
+      └─ execution_context(task_id, user_id, conversation_id, root_task_id)
+         （ContextVar：整条调用链自动可见，子 Agent 自动继承）
+ 1. CustomerServiceAgent(role=customer)  装配工具集（按角色过滤）+ 客服 Skill 根目录
+ 2. AgentHarness(agent, DEFAULT_LIMITS)
       ├─ max_steps=10  max_tool_calls=20
       ├─ tool_timeout=30s  total_timeout=120s
       └─ agent.attach_harness(harness)  → 工具执行改走 Harness 通道
  4. AgentTaskStore.create(run_id)      任务落库（状态可观测）
+ 4.1 加载历史对话                     按 chatId 读最近 6 轮 → 注入短期记忆（阶段 2 新增）
  5. ─── SSE 流开始 ───
  6. Agent.run_stream()
       ├─ execution.mark_running() / trace.start()
@@ -85,7 +92,7 @@
       ├─ on_user_input(msg)            → Skill 选择（规则 → LLM → 降级）
       │                                 写入 Trace(SKILL_SELECTION) + execution.loaded_skills
       ├─ load_memory_context()         → 客户上下文(always，脱敏) + 长期记忆
-      │                                 写入 Trace(MEMORY_CONTEXT)
+      │                                 写入 Trace(MEMORY_CONTEXT)   ← 阶段 2 补齐
       │
       └─ while steps < max_steps:
            ├─ _check_cancelled() / _check_deadline()
@@ -97,7 +104,7 @@
            │    │    ④ NEXT_STEP_PROMPT / REREADING_PROMPT
            │    ├─ memory_manager.model_messages()   ← token 预算裁剪
            │    ├─ llm.ask_tool_stream(tools=to_params())  ← 角色过滤后的工具
-           │    └─ Trace(MODEL_CALL) + token 累计
+           │    └─ Trace(MODEL_CALL + prompt_hash) + token 累计
            ├─ 有工具调用 → act()
            │    ├─ Harness.execute_tool()
            │    │    ├─ 检查点命中？→ 直接复用结果（不重复副作用）
@@ -110,7 +117,8 @@
  8. finally:
       ├─ _persist_trace(agent)     → MySQL agent_trace
       ├─ _persist_task(agent)      → MySQL agent_task
-      └─ _persist_memory(agent)    → 长期记忆写回（情景摘要 + 语义事实）
+      ├─ _persist_memory(agent)    → 长期记忆写回（情景摘要 + 语义事实）
+      └─ _save_history(agent)      → 本轮问答写回 chat_message（阶段 2 新增）
 ```
 
 ### SSE 协议（前端 `ai-love-uniapp` 依赖，未变更）
@@ -264,6 +272,73 @@ Skill 指令作为**独立 system message** 注入，不污染角色 prompt。
 **命中任一硬失败条件 → 该用例直接判失败，不允许被 Judge 的主观高分抵消。**
 报告单独输出「硬失败条件命中明细」章节。
 
+### 3.11 AgentRunner：Agent 执行的统一入口（阶段 2）
+
+改造前 `manus_controller.chat_stream` 一个函数里塞了 5 件事（构造 Agent / 构造
+Harness / 落库 / SSE 事件转换 / 持久化）。问题：
+
+- **无法复用** —— 新的接入方（CLI、MQ 消费者、Webhook）都要抄一遍，抄歪了没人发现；
+- **无法测试** —— 逻辑埋在 HTTP handler 里；
+- **历史对话没接上** —— 每次请求都是全新 Agent，模型看不到上一轮说了什么；
+- **角色参数不可信** —— `?role=admin` 直接拿到 admin 工具集。
+
+`AgentRunner`（`app/agent/runner.py`）把 5 件事收敛到一处：
+
+```
+AgentRunner.run_stream(RunRequest)
+  ├─ 构造 Agent（按角色装配工具集）+ Harness
+  ├─ 设置 ContextVar 执行上下文（task_id / user_id / root_task_id）
+  ├─ 加载历史对话（按 chatId 读最近 6 轮 → 注入短期记忆）
+  ├─ 产出统一事件流（text / ask_human / done）
+  └─ 结束时持久化 trace / task / memory，并写回历史对话
+```
+
+Controller 只做**协议转换**（事件字典 → SSE 帧），不含业务逻辑。
+
+### 3.12 ContextVar 贯穿执行上下文（阶段 2）
+
+此前 Agent、工具、持久化层要拿到 task_id / user_id，只能**层层手工传参**。
+调用链一深（阶段 5 的 `AgentAsTool` 调子 Agent）就容易漏。
+
+`app/agent/context.py` 用 ContextVar 解决：
+
+```python
+with execution_context(task_id=run_id, user_id=uid, root_task_id=run_id):
+    ...  # 整条调用链的任何位置都能 current_task_id()
+```
+
+选 ContextVar 而不是全局变量，有两个决定性理由：
+
+| 性质 | 普通全局变量 | ContextVar |
+|---|---|---|
+| 异步隔离 | ❌ 并发请求会串号 | ✅ 每个 Task 各自一份 |
+| 隐式传递 | ✅ | ✅ 不改函数签名 |
+
+`root_task_id` 是"根任务"，`task_id` 是"当前任务"：Single Agent 模式两者相同；
+Multi Agent 模式子 Agent 的 `task_id` 不同但 `root_task_id` 继承自父级，
+这样按根任务聚合轨迹时，跨多层的调用仍能串起来。
+
+### 3.13 角色鉴权：不再信任请求参数（阶段 2）
+
+**问题**：`?role=admin` 让客户端可以自行声明权限 —— 等于没有权限控制。
+
+**方案**：鉴权接入前，所有外部请求一律按**最低权限**（customer）执行。
+`role` 参数保留在 HTTP 签名里（不破坏前端），但值被忽略并记 warning。
+
+需要更高权限的调用方（内部服务、坐席工作台）走**进程内调用**，
+直接给 `AgentRunner` 传 `role=` —— 不经过 HTTP 查询参数。
+
+### 3.14 提示词哈希入 Trace（阶段 2）
+
+Trace 的 MODEL_CALL 步骤新增 `prompt_hash`（SHA-256 前 16 位），
+由 system prompt + 记忆上下文 + Skill 指令 + next/rereading prompt 计算。
+
+用途：事后核对"这次执行用的是哪版提示词"，优化前后可对照。
+**只存哈希不存内容** —— 提示词可能含业务信息，存进 Trace 等于复制一份数据出去；
+哈希既能回答"变没变"，又不泄露内容。
+
+分隔符 `\x00` 保证 `"ab"+"c"` 与 `"a"+"bc"` 不撞哈希。
+
 ### 3.9 失败归因（S9）
 
 两级定位：**阶段**（Where）+ **根因**（Why）。
@@ -311,6 +386,7 @@ INPUT → SKILL → RETRIEVAL → TOOL → GENERATION → FRAMEWORK
 > | 阶段 | 主题 | 主要交付 |
 > |---|---|---|
 > | 阶段 1 | Agent 更名 + 移除情感业务 | `customer_service_agent.py`、`customer_service/` Skill 根、`profile_provider.py`、`customer_care_*` 队列、客服用例集 + 硬失败条件 |
+| 阶段 2 | 基础修复 | `app/agent/runner.py`（AgentRunner）、`app/agent/context.py`（ContextVar）、`manus_controller` 角色鉴权、`toolcall_agent` LLM 注入、多轮历史 |
 > | 阶段 2 | 基础修复 | `AgentRunner`、contextvars、请求参数不再信任 `role` |
 > | 阶段 3 ~ 5 | Multi-Agent 基础 / 可观测 / 交接 | `agents/registry.py`、`supervisor.py`、`agent_as_tool.py` |
 > | 阶段 6 ~ 8 | 业务 Agent 与知识集合 | `CRMAgent` / `OrderFulfilmentAgent` / `ProductAgent` |
@@ -334,6 +410,10 @@ INPUT → SKILL → RETRIEVAL → TOOL → GENERATION → FRAMEWORK
 | 画像改可插拔 Profile Provider | 阶段 1 不接 CRM 就不该有业务画像；用 Protocol 预留接入点，同时保证只注入脱敏摘要 |
 | 客服 Skill 独立根目录 | 避免通用 Skill 目录里的任何 Skill 被客服 Agent 误选，是"隔离"而非"过滤" |
 | 硬失败与 Judge 解耦 | "编造政策"这类问题不能被"共情度满分"的高分抵消，必须有确定性的一票否决 |
+| AgentRunner 作为唯一执行入口 | 逻辑埋在 HTTP handler 里无法复用也无法测试；收敛到一处后 CLI / MQ 消费者 / Webhook 都能直接接 |
+| 用 ContextVar 而非全局变量传执行上下文 | 全局变量在 asyncio 并发下会串号；ContextVar 既有隐式传递，又有异步隔离 |
+| 鉴权接入前一律最低权限 | 客户端能自行声明权限 = 没有权限控制；宁可功能受限，也不能留越权入口 |
+| Trace 只存提示词哈希不存内容 | 哈希能回答"变没变"，内容进 Trace 等于复制一份业务数据出去 |
 
 ---
 

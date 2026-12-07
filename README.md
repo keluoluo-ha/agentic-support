@@ -31,8 +31,10 @@
 |---|---|
 | 🧠 手写 ReAct Agent | `BaseAgent → ReActAgent → ToolCallAgent → CustomerServiceAgent`，未使用 LangChain AgentExecutor |
 | 🎯 Skill 路由 | 规则通道（零 LLM 调用）+ LLM 择优 + 自动降级；Skill 配置文件驱动、**新增无需改代码**；客服 Skill **独立根目录隔离** |
-| 🔐 工具权限治理 | 按角色（customer / agent / admin）过滤工具可见性，越权工具模型**根本看不到**；文件工具工作目录隔离 + 敏感文件黑名单；**无 `terminal` 工具** |
+| 🔐 工具权限治理 | 按角色（customer / agent / admin）过滤工具可见性，越权工具模型**根本看不到**；文件工具工作目录隔离 + 敏感文件黑名单；**无 `terminal` 工具**；**HTTP 请求参数 `role` 不可信，一律最低权限** |
 | 🧩 执行控制层 | 轻量 Harness：步数上限、工具次数、单次超时、总超时、任务取消、检查点复用 |
+| 🚪 统一执行入口 | `AgentRunner` 收拢构造/落库/SSE/持久化；ContextVar 贯穿 task_id / user_id，子 Agent 自动继承 |
+| 💬 多轮上下文 | 按 `chatId` 加载最近 6 轮历史 + 请求结束写回，模型能记住上一轮说了什么 |
 | 💾 三层记忆 | 短期 token 预算窗口 + 长期情景/语义记忆（MySQL 独立表）+ **可插拔客户上下文（脱敏摘要）** |
 | 📚 RAG 统一检索 | 自适应相似度阈值（0.30 → 0.15 → 0.05）、多集合覆盖、内容去重、引用标注 |
 | 🎫 工单事件闭环 | RabbitMQ 事件驱动：会话结束建工单 → SLA 超时催办 → 工单关闭满意度回访（幂等 + 死信兜底） |
@@ -125,6 +127,8 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 │   │   ├── react_agent.py      #   ReAct 状态机
 │   │   ├── toolcall_agent.py   #   工具执行 + Skill 注入
 │   │   ├── customer_service_agent.py  #   业务装配（客服人设 + 客服 Skill 根）
+│   │   ├── runner.py           #   ★ AgentRunner：统一执行入口
+│   │   ├── context.py          #   ★ ContextVar：task_id / user_id 贯穿
 │   │   ├── harness.py          #   执行控制（步数/超时/取消/检查点）
 │   │   ├── state.py            #   统一执行状态
 │   │   ├── trace.py            #   执行轨迹（脱敏）
@@ -165,7 +169,8 @@ python -m pytest tests/ -q
 | `test_agent_execution.py` | 执行循环、状态机、异常分类 |
 | `test_harness.py` / `test_harness_api.py` | 执行控制、取消、超时、检查点 |
 | `test_skills.py` / `test_skill_*_integration.py` / `test_skill_api.py` | Skill 路由、指令注入、**客服 Skill 根目录隔离** |
-| `test_tool_registry.py` / `test_tool_audit.py` / `test_tool_role_*.py` | 工具权限、文件安全、审计、**terminal 不可达** |
+| `test_tool_registry.py` / `test_tool_audit.py` / `test_tool_role_*.py` | 工具权限、文件安全、审计、**terminal 不可达**、**HTTP role 参数被忽略** |
+| `test_agent_runner.py` | **AgentRunner / ContextVar / 多轮上下文 / 提示词哈希** |
 | `test_memory*.py` | 三层记忆、DB 集成、持久化、**客户上下文脱敏** |
 | `test_rag_retriever.py` / `test_rag_eval.py` | 统一检索、客服知识库离线评测 |
 | `test_evaluation.py` / `test_attribution_regression.py` | 评测规则、Judge、**硬失败条件**、归因、回归对比 |

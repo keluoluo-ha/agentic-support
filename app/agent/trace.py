@@ -115,6 +115,26 @@ def summarize_text(text: str | None, limit: int = 300) -> str:
     return cleaned[:limit] + f"...[truncated {len(cleaned) - limit} chars]"
 
 
+def hash_prompt(*parts: str | None) -> str:
+    """计算提示词哈希（阶段 2）。
+
+    用途：把哈希写进 Trace，让"这次执行用的是哪版提示词"可被事后核对。
+    只存哈希**不存内容** —— 提示词内容可能含业务信息，
+    存进 Trace 等于复制一份数据出去；哈希既能回答"变没变"，
+    又不泄露内容。
+
+    实现：SHA-256 前 16 位十六进制（64 bit，足够区分提示词版本，
+    又不会让 Trace 变得臃肿）。
+    """
+    import hashlib
+
+    digest = hashlib.sha256()
+    for part in parts:
+        digest.update((part or "").encode("utf-8"))
+        digest.update(b"\x00")  # 分隔符，避免 "ab"+"c" 与 "a"+"bc" 撞哈希
+    return digest.hexdigest()[:16]
+
+
 # ---------------------------------------------------------------------------
 # 数据结构
 # ---------------------------------------------------------------------------
@@ -136,6 +156,8 @@ class TraceStep:
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     total_tokens: int | None = None
+    # 提示词哈希（阶段 2）：用于判断"这次执行用的提示词版本是否与上次一致"
+    prompt_hash: str | None = None
     # Skill
     skill_name: str | None = None
     skill_version: str | None = None
@@ -166,6 +188,7 @@ class TraceStep:
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
             "total_tokens": self.total_tokens,
+            "prompt_hash": self.prompt_hash,
             "skill_name": self.skill_name,
             "skill_version": self.skill_version,
             "skill_reason": self.skill_reason,

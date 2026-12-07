@@ -86,22 +86,31 @@ def sse_text(body: str) -> str:
     return "".join(chunks)
 
 
+def patch_agent_factory(monkeypatch, factory):
+    """把 AgentRunner 的 Agent 工厂替换掉（阶段 2 起 Agent 由 Runner 构造）。
+
+    改造前 controller 直接 ``CustomerServiceAgent(role=...)``，
+    所以测试 monkeypatch 的是 controller 模块里的类引用；
+    阶段 2 后构造逻辑收敛到 AgentRunner，注入点也随之迁移。
+    """
+    from app.agent.runner import get_agent_runner
+
+    monkeypatch.setattr(get_agent_runner(), "_agent_factory", factory)
+
+
 # ---------------------------------------------------------------------------
 # ① SSE 全链路
 # ---------------------------------------------------------------------------
 
 def test_sse_full_chain_produces_text_and_done(monkeypatch):
     """SSE 协议保持不变：text 增量 + done 事件。"""
-    import app.controller.manus_controller as mc
-
-    monkeypatch.setattr(
-        mc, "CustomerServiceAgent",
-        lambda **kwargs: build_agent(["我理解你的压力，先深呼吸。"], **kwargs),
+    patch_agent_factory(
+        monkeypatch, lambda: build_agent(["我理解你的压力，先深呼吸。"], role=ROLE_CUSTOMER)
     )
     client = TestClient(app)
     with client.stream(
         "GET", "/api/ai/manus/chat",
-        params={"message": "我压力好大", "chatId": "s10-1", "role": ROLE_AGENT},
+        params={"message": "我压力好大", "chatId": "s10-1"},
     ) as resp:
         assert resp.status_code == 200
         body = "".join(chunk for chunk in resp.iter_text())
@@ -113,15 +122,13 @@ def test_sse_full_chain_produces_text_and_done(monkeypatch):
 
 def test_sse_chain_persists_trace_with_skill_and_tokens(monkeypatch):
     """一次 SSE 请求后，Trace 里应同时有 Skill 选择、模型调用和 token 统计。"""
-    import app.controller.manus_controller as mc
     from sqlalchemy import select
 
     from app.agent.trace_store import AgentTraceRecord
     from app.db.session import SessionLocal
 
-    monkeypatch.setattr(
-        mc, "CustomerServiceAgent",
-        lambda **kwargs: build_agent(["好的呀。"], **kwargs),
+    patch_agent_factory(
+        monkeypatch, lambda: build_agent(["好的呀。"], role=ROLE_CUSTOMER)
     )
     client = TestClient(app)
     with client.stream(
@@ -142,9 +149,10 @@ def test_sse_chain_persists_trace_with_skill_and_tokens(monkeypatch):
 
 
 def test_sse_role_restricts_tools(monkeypatch):
-    """customer 角色不应看到 agent/admin 专属工具。"""
-    import app.controller.manus_controller as mc
+    """customer 角色不应看到 agent/admin 专属工具。
 
+    阶段 2：HTTP 请求参数里的 role 不再被信任，一律按 customer 执行。
+    """
     captured: dict = {}
 
     class CapturingAgent(CustomerServiceAgent):
@@ -152,11 +160,11 @@ def test_sse_role_restricts_tools(monkeypatch):
             super().__init__(**kwargs)
             captured["tools"] = [p["name"] for p in self.available_tools.to_params()]
 
-    monkeypatch.setattr(mc, "CustomerServiceAgent", lambda **kwargs: CapturingAgent(**kwargs))
+    patch_agent_factory(monkeypatch, lambda: CapturingAgent(role=ROLE_CUSTOMER))
     client = TestClient(app)
     with client.stream(
         "GET", "/api/ai/manus/chat",
-        params={"message": "你好", "role": ROLE_CUSTOMER},
+        params={"message": "你好", "role": ROLE_ADMIN},
     ) as resp:
         "".join(chunk for chunk in resp.iter_text())
 
@@ -295,10 +303,8 @@ async def test_skill_selection_recorded_in_trace():
 
 def test_trace_endpoints_work_after_sse(monkeypatch):
     """SSE 跑完后，轨迹列表与详情接口都可用。"""
-    import app.controller.manus_controller as mc
-
-    monkeypatch.setattr(
-        mc, "CustomerServiceAgent", lambda **kwargs: build_agent(["好的。"], **kwargs)
+    patch_agent_factory(
+        monkeypatch, lambda: build_agent(["好的。"], role=ROLE_CUSTOMER)
     )
     client = TestClient(app)
     with client.stream(
@@ -320,10 +326,8 @@ def test_trace_endpoints_work_after_sse(monkeypatch):
 
 
 def test_task_list_endpoint(monkeypatch):
-    import app.controller.manus_controller as mc
-
-    monkeypatch.setattr(
-        mc, "CustomerServiceAgent", lambda **kwargs: build_agent(["好的。"], **kwargs)
+    patch_agent_factory(
+        monkeypatch, lambda: build_agent(["好的。"], role=ROLE_CUSTOMER)
     )
     client = TestClient(app)
     with client.stream(

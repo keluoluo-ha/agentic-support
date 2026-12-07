@@ -28,7 +28,8 @@ from app.agent.exceptions import (
 )
 from app.agent.run_state_store import AgentRunState, run_state_store
 from app.agent.react_agent import ReActAgent
-from app.agent.trace import StepKind, StepStatus, summarize_text
+from app.agent.trace import StepKind, StepStatus, hash_prompt, summarize_text
+from app import config
 from app.llm import LLM
 from app.schema import AgentState, Message, ToolCall, Function
 from app.skills.loader import SkillLoader
@@ -42,14 +43,22 @@ MAX_IDENTICAL_CALLS = 2
 
 
 class ToolCallAgent(ReActAgent):
-    def __init__(self, tools: ToolCollection):
+    def __init__(self, tools: ToolCollection, llm: LLM | None = None):
+        """参数
+            tools: 工具集合（内部按角色过滤可见性）。
+            llm:   模型客户端。None 时按 `config.LLM_MODEL_NAME` 构造默认实例。
+
+        阶段 2 修复：原先 `self.llm = LLM()` 把模型名硬编码为 "qwen-plus"，
+        `config.LLM_MODEL_NAME` 形同虚设；且测试无法注入 FakeLLM。
+        """
         super().__init__()
         self.available_tools = tools
         # 会话角色写入 Trace（第五阶段 8.2），便于事后审计"这次执行允许用哪些工具"
         role = getattr(tools, "role", None)
         if role:
             self.trace.session_role = role
-        self.llm = LLM()
+        # 阶段 2：模型名走配置，不再硬编码；允许注入（测试用 FakeLLM）
+        self.llm = llm if llm is not None else LLM(model=config.LLM_MODEL_NAME)
         self.tool_calls_buffer: list[ToolCall] = []
         self.pending_tool_calls: list[ToolCall] = []
         self._call_signature_counter: dict[str, int] = {}
@@ -199,6 +208,14 @@ class ToolCallAgent(ReActAgent):
             error_code=str(error.code) if error else None,
             error_category=str(error.category) if error else None,
             error_message=error.message if error else None,
+            # 阶段 2：提示词哈希入库 —— 事后可核对"这次执行用的是哪版提示词"
+            prompt_hash=hash_prompt(
+                self.system_prompt,
+                getattr(self, "memory_context", ""),
+                getattr(self, "skill_context", ""),
+                self.next_prompt,
+                getattr(self, "rereading_prompt", None),
+            ),
             extra={"tool_call_count": tool_call_count},
         )
 

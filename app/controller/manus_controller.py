@@ -7,9 +7,9 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agent.harness import AgentHarness, HarnessLimits
 from app.agent.run_state_store import run_state_store
 from app.agent.customer_service_agent import CustomerServiceAgent
+from app.agent.runner import AgentRunner, RunRequest, get_agent_runner
 from app.agent.task_store import AgentTaskStore
 from app.agent.trace_store import AgentTraceStore
 from app.tools.registry import DEFAULT_ROLE, ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER
@@ -27,20 +27,14 @@ def normalize_role(role: str | None) -> str:
 
     非法值降级为 customer —— 权限参数错误不应该让整个请求失败，
     但也绝不能因此放大权限（不会 fallback 到 admin）。
+
+    ⚠️ 阶段 2 起，本函数**不再用于 HTTP 请求参数**（见 chat_stream 的说明）。
+    仅保留给内部调用方与测试使用。
     """
     if not role:
         return DEFAULT_ROLE
     candidate = str(role).strip().lower()
     return candidate if candidate in VALID_ROLES else DEFAULT_ROLE
-
-
-# 执行上限：集中在这里，便于统一调参
-DEFAULT_LIMITS = HarnessLimits(
-    max_steps=10,
-    max_tool_calls=20,
-    tool_timeout=30.0,
-    total_timeout=120.0,
-)
 
 
 class ManusReplyRequest(BaseModel):
@@ -49,67 +43,6 @@ class ManusReplyRequest(BaseModel):
     chat_id: str | None = Field(default=None, alias="chatId")
     user_id: str | None = Field(default=None, alias="userId")
     role: str | None = Field(default=None)
-
-
-# 活跃任务句柄：用于支持「用户主动终止」（进程内；多副本部署需换 Redis）
-_ACTIVE: dict[str, AgentHarness] = {}
-
-
-def _persist_trace(agent: CustomerServiceAgent) -> None:
-    """把执行轨迹落库（best-effort，失败不影响返回）。"""
-    try:
-        AgentTraceStore.save(agent.trace, agent.execution)
-    except Exception:  # pragma: no cover
-        logger.exception("persist trace failed task_id=%s", agent.trace.task_id)
-
-
-def _persist_task(agent: CustomerServiceAgent, status: str) -> None:
-    """把任务状态落库（best-effort）。"""
-    try:
-        AgentTaskStore.update(
-            agent.execution.task_id,
-            status=status,
-            current_step=agent.execution.current_step,
-            total_tokens=agent.execution.total_tokens,
-            elapsed_ms=agent.execution.elapsed_ms,
-            error_code=agent.execution.error_code,
-            error_message=agent.execution.error_message,
-            result_summary=(agent.execution.final_result or "")[:500] or None,
-        )
-    except Exception:  # pragma: no cover
-        logger.exception("persist task failed task_id=%s", agent.execution.task_id)
-
-
-def _persist_memory(agent: CustomerServiceAgent) -> None:
-    """把本次会话的结论写回长期记忆（第六阶段 5.2，best-effort）。
-
-    写回内容：
-    - 情景记忆：本次对话的最终回复摘要；
-    - 语义事实：从本次对话里抽取的稳定事实（如职业、伴侣状态）。
-
-    摘要用最终回复的前 500 字（不引入额外的 LLM 摘要调用 ——
-    真实调用有成本且当前 DashScope 账期不稳定，规则版足够可靠）。
-    """
-    user_id = agent.execution.user_id
-    conversation_id = agent.execution.conversation_id
-    if not user_id:
-        return
-
-    result = (agent.execution.final_result or "").strip()
-    if not result:
-        return
-
-    try:
-        agent.memory_manager.persist_session(
-            user_id,
-            conversation_id,
-            summary=result[:500],
-            task_id=agent.execution.task_id,
-            topics=[s.name for s in agent.execution.loaded_skills] or None,
-            importance=4 if agent.execution.tool_call_count else 3,
-        )
-    except Exception:  # pragma: no cover
-        logger.exception("persist long-term memory failed user_id=%s", user_id)
 
 
 @router.get("/ai/manus/chat")
@@ -128,45 +61,49 @@ async def chat_stream(
       event: ask_human / data: {...}
       event: done / data: {...}
 
-    `role` 决定会话可用的工具集合（权限控制）：
-      customer 默认，只读咨询（不能写文件、不能生成 PDF）
-      agent    客服坐席，可写工作目录文件、可生成 PDF
-      admin    管理员
-    非法 role 一律降级为 customer（不因为参数错误让整个请求失败）。
+    阶段 2 安全修复：**不再信任请求参数 `role`**
+    ------------------------------------------------
+    改造前 ``?role=admin`` 会直接拿到 admin 工具集 —— 客户端可以自行
+    声明自己的权限，这等于没有权限控制。
+
+    鉴权接入前，所有外部请求一律按**最低权限**（customer）执行：
+    只读咨询，不能写文件、不能生成 PDF。
+
+    需要更高权限的调用方（内部服务、客服坐席工作台）走进程内调用，
+    直接给 AgentRunner 传 ``role=``，不经过 HTTP 查询参数。
+
+    ``role`` 参数保留在签名里是为了**不破坏前端**（前端仍在传），
+    但它的值会被忽略 —— 记录一条 warning 便于发现异常调用。
     """
-    agent = CustomerServiceAgent(role=normalize_role(role))
-    run_id = runId or str(uuid.uuid4())
-    agent.bind_context(conversation_id=chatId, user_id=userId, task_id=run_id)
+    if role and normalize_role(role) != DEFAULT_ROLE:
+        logger.warning(
+            "ignoring untrusted role parameter role=%s (forced to %s)", role, DEFAULT_ROLE
+        )
 
-    harness = AgentHarness(agent, DEFAULT_LIMITS)
-    agent.attach_harness(harness)
-    _ACTIVE[run_id] = harness
-
-    AgentTaskStore.create(
-        run_id,
+    runner = get_agent_runner()
+    request = RunRequest(
+        message=message,
         conversation_id=chatId,
         user_id=userId,
-        agent_name=agent.name,
-        status="RUNNING",
+        run_id=runId or str(uuid.uuid4()),
+        role=DEFAULT_ROLE,  # 固定最低权限
     )
 
     async def event_generator() -> AsyncIterator[str]:
-        # 遍历 run_stream 产出的事件，逐条转成 SSE 推给前端
+        # 遍历 Runner 产出的事件，逐条转成 SSE 推给前端
         try:
-            async for ev in harness.run_stream(message, run_id=run_id, chat_id=chatId):
+            async for ev in runner.run_stream(request):
                 if ev["type"] == "text":
                     yield f"data: {ev['content']}\n\n"
                 elif ev["type"] == "ask_human":
-                    ask_event = {"runId": run_id, "chatId": chatId, **ev["data"]}
+                    ask_event = {"runId": request.run_id, "chatId": chatId, **ev["data"]}
                     yield f"event: ask_human\ndata: {json.dumps(ask_event, ensure_ascii=False)}\n\n"
                 elif ev["type"] == "done":
                     yield f"event: done\ndata: {json.dumps({'status': 'FINISHED'})}\n\n"
-        finally:
-            # 无论正常结束、异常还是客户端断开，都落一条轨迹
-            _ACTIVE.pop(run_id, None)
-            _persist_trace(agent)
-            _persist_task(agent, str(agent.execution.status))
-            _persist_memory(agent)
+        except Exception as exc:  # pragma: no cover - 兜底
+            logger.exception("chat stream failed run_id=%s", request.run_id)
+            detail = json.dumps({"detail": str(exc)}, ensure_ascii=False)
+            yield f"event: error\ndata: {detail}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -177,15 +114,32 @@ async def chat_stream(
 
 @router.post("/ai/manus/reply")
 async def reply(request: ManusReplyRequest):
-    """ask_human 的续跑接口：用户回答后带着原上下文继续。"""
+    """ask_human 的续跑接口：用户回答后带着原上下文继续。
+
+    阶段 2：同样**不信任**请求里的 `role`，固定最低权限。
+    """
     if run_state_store.get(request.run_id) is None:
         raise HTTPException(status_code=404, detail="runId不存在或已过期")
-    agent = CustomerServiceAgent(role=normalize_role(request.role))
-    agent.bind_context(conversation_id=request.chat_id, user_id=request.user_id, task_id=request.run_id)
+
+    if request.role and normalize_role(request.role) != DEFAULT_ROLE:
+        logger.warning(
+            "ignoring untrusted role parameter role=%s (forced to %s)",
+            request.role,
+            DEFAULT_ROLE,
+        )
+
+    agent = CustomerServiceAgent(role=DEFAULT_ROLE)
+    agent.bind_context(
+        conversation_id=request.chat_id, user_id=request.user_id, task_id=request.run_id
+    )
+
+    from app.agent.harness import AgentHarness
+    from app.agent.runner import DEFAULT_LIMITS
 
     harness = AgentHarness(agent, DEFAULT_LIMITS)
     agent.attach_harness(harness)
-    _ACTIVE[request.run_id] = harness
+    runner = get_agent_runner()
+    runner.register_active(request.run_id, harness)
 
     async def event_generator() -> AsyncIterator[str]:
         try:
@@ -203,9 +157,9 @@ async def reply(request: ManusReplyRequest):
         except (LookupError, ValueError) as exc:
             yield f"event: error\ndata: {json.dumps({'detail': str(exc)}, ensure_ascii=False)}\n\n"
         finally:
-            _ACTIVE.pop(request.run_id, None)
-            _persist_trace(agent)
-            _persist_task(agent, str(agent.execution.status))
+            runner.unregister_active(request.run_id)
+            runner.persist_trace(agent)
+            runner.persist_task(agent, str(agent.execution.status))
 
     return StreamingResponse(
         event_generator(),
@@ -217,11 +171,9 @@ async def reply(request: ManusReplyRequest):
 @router.post("/ai/manus/cancel/{run_id}")
 async def cancel_run(run_id: str):
     """主动终止一个正在执行的任务（第五阶段 5.1「任务取消」）。"""
-    harness = _ACTIVE.get(run_id)
-    if harness is None:
+    runner = get_agent_runner()
+    if not runner.cancel(run_id):
         raise HTTPException(status_code=404, detail="任务不存在或已结束")
-    harness.cancel()
-    AgentTaskStore.update(run_id, status="CANCELLED")
     return {"runId": run_id, "status": "CANCELLED"}
 
 

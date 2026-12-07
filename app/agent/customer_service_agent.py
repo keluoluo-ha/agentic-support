@@ -33,12 +33,20 @@ class CustomerServiceAgent(ToolCallAgent):
         enable_skills: bool = True,
         skill_llm=None,
         default_skill: str | None = None,
+        llm=None,
+        use_skill_llm: bool = True,
     ):
         """参数
             role: 会话角色，决定哪些工具可见（customer / agent / admin）。
                    越权工具不会出现在给模型的 function calling 参数里。
             enable_skills: 是否接入 Skill 系统。
             skill_llm: Skill 择优用的 LLM（None 表示用 Agent 自己的 LLM）。
+            llm: 模型客户端（阶段 2）。None 时按 `config.LLM_MODEL_NAME` 构造默认实例；
+                 测试可注入 FakeLLM。
+            use_skill_llm: 是否允许 Skill 选择走 LLM 通道（阶段 2）。
+                   关闭后只走规则通道 —— 零额外 LLM 调用、结果确定。
+                   测试注入 FakeLLM 时应关闭，否则 Skill 路由会"吃掉"脚本队列里
+                   的第一个响应，导致 Agent 首轮的 tool_call 丢失。
         """
         # 1. 组装工具（ToolCollection 内部按 role 过滤可见性）
         tools = ToolCollection(
@@ -54,7 +62,8 @@ class CustomerServiceAgent(ToolCallAgent):
             role=role,
         )
         # 2. 传给父类 → 父类存为 self.available_tools
-        super().__init__(tools)
+        #    阶段 2：llm 透传，模型名走 config.LLM_MODEL_NAME
+        super().__init__(tools, llm=llm)
 
         # 3. 设角色 prompt（提示词统一放在 app/prompts.py）
         self.system_prompt = SYSTEM_PROMPT
@@ -75,5 +84,6 @@ class CustomerServiceAgent(ToolCallAgent):
                 # owner=self -> 每次都从 Agent 取当前 llm，
                 # 避免缓存旧引用（Agent 的 llm 可能在构造后被替换）
                 owner=self,
+                use_llm=use_skill_llm,
             )
             self.attach_skills(selector, SkillLoader(registry))

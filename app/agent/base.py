@@ -179,6 +179,10 @@ class BaseAgent(ABC):
             self.execution.current_input = user_prompt
             self.update_memory("user", user_prompt)
             await self.on_user_input(user_prompt)
+            # 记忆上下文注入（阶段 2 修复：原先流式路径漏掉了这一步，
+            # 导致 SSE 请求不加载长期记忆/客户上下文，而非流式路径却加载 ——
+            # 两条路径行为不一致，且轨迹里没有 MEMORY_CONTEXT 步骤）。
+            self.load_memory_context()
 
         try:
             while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
@@ -268,14 +272,24 @@ class BaseAgent(ABC):
 
     # -- 记忆上下文（第六阶段） ---------------------------------------------
     def load_memory_context(self) -> str:
-        """加载长期记忆 + 画像上下文。
+        """加载长期记忆 + 客户上下文。
 
-        画像 **always 注入**（用户已确认）；情景/语义记忆按预算截断。
+        客户上下文 **always 注入**（阶段 1 起 Profile Provider 默认可插拔）；
+        情景/语义记忆按预算截断。
         失败时降级为空上下文，不影响主链路。
+
+        阶段 2：无论有没有 user_id、有没有召回内容，**都记录 MEMORY_CONTEXT
+        步骤** —— 否则轨迹里无法区分"没加载"和"加载了但为空"。
         """
         user_id = self.execution.user_id
         if not user_id:
             self.memory_context = ""
+            self.execution.memory_context = ""
+            self.trace.memory_context_chars = 0
+            self.trace.record(
+                StepKind.MEMORY_CONTEXT,
+                extra={"chars": 0, "skipped": True, "reason": "no_user_id"},
+            )
             return self.memory_context
 
         try:
@@ -283,22 +297,30 @@ class BaseAgent(ABC):
         except Exception:
             logger.exception("load memory context failed user_id=%s", user_id)
             self.memory_context = ""
+            self.execution.memory_context = ""
+            self.trace.memory_context_chars = 0
+            self.trace.record(
+                StepKind.MEMORY_CONTEXT,
+                extra={"chars": 0, "degraded": True, "reason": "build_failed"},
+            )
             return self.memory_context
 
         self.memory_context = context.text
         self.execution.memory_context = context.text[:2000]
         self.trace.memory_context_chars = len(context.text)
-        if context.text:
-            self.trace.record(
-                StepKind.MEMORY_CONTEXT,
-                extra={
-                    "chars": len(context.text),
-                    "profile_keys": list(context.profile.keys()),
-                    "fact_count": len(context.facts),
-                    "summary_count": len(context.summaries),
-                    "degraded": context.degraded,
-                },
-            )
+        # 阶段 2：**始终**记录 MEMORY_CONTEXT 步骤。
+        # 原先只在 context.text 非空时记录，导致"没有长期记忆"时轨迹里
+        # 看不到记忆加载这一步 —— 无法区分"没加载"和"加载了但为空"。
+        self.trace.record(
+            StepKind.MEMORY_CONTEXT,
+            extra={
+                "chars": len(context.text),
+                "profile_keys": list(context.profile.keys()),
+                "fact_count": len(context.facts),
+                "summary_count": len(context.summaries),
+                "degraded": context.degraded,
+            },
+        )
         return self.memory_context
 
     def _record_tool_call(

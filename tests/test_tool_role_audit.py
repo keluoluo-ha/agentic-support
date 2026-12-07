@@ -1,6 +1,9 @@
 """第五阶段：会话角色落库与审计测试。
 
 2026-12 改造：角色 visitor/member/developer -> customer/agent/admin。
+
+2026-12 阶段 2 安全修复：HTTP 请求参数 `role` 不再被信任，
+外部请求一律按最低权限（customer）执行并落库。
 """
 from __future__ import annotations
 
@@ -22,10 +25,14 @@ class ScriptedCustomerServiceAgent(CustomerServiceAgent):
 
 @pytest.fixture()
 def client(monkeypatch):
-    import app.controller.manus_controller as mc
+    """阶段 2：Agent 由 AgentRunner 构造，注入点从 controller 移到 runner。"""
+    from app.agent.runner import get_agent_runner
 
+    runner = get_agent_runner()
     monkeypatch.setattr(
-        mc, "CustomerServiceAgent", lambda **kwargs: ScriptedCustomerServiceAgent(["你好。"], **kwargs)
+        runner,
+        "_agent_factory",
+        lambda: ScriptedCustomerServiceAgent(["你好。"], role=ROLE_CUSTOMER),
     )
     return TestClient(app)
 
@@ -58,23 +65,36 @@ def test_trace_records_default_role(client):
     assert _query_role("role-2") == ROLE_CUSTOMER
 
 
-def test_trace_records_agent_role(client):
+def test_trace_records_agent_role_forced_to_customer(client):
+    """阶段 2：请求参数 role=agent 被忽略，落库的是 customer。
+
+    这条测试从"断言落库 agent"改成"断言落库 customer" ——
+    改动本身就是要修掉的那个越权入口。
+    """
     with client.stream("GET", "/api/ai/manus/chat",
                        params={"message": "你好", "chatId": "role-3", "role": "agent"}) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
     assert "event: done" in body
-    assert _query_role("role-3") == ROLE_AGENT
+    assert _query_role("role-3") == ROLE_CUSTOMER
 
 
-def test_trace_records_admin_role(client):
+def test_trace_records_admin_role_forced_to_customer(client):
+    """阶段 2：请求参数 role=admin 被忽略，落库的是 customer。"""
     with client.stream("GET", "/api/ai/manus/chat",
                        params={"message": "你好", "chatId": "role-4", "role": "admin"}) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
     assert "event: done" in body
-    assert _query_role("role-4") == ROLE_ADMIN
+    assert _query_role("role-4") == ROLE_CUSTOMER
 
 
 def test_trace_json_contains_session_role():
     agent = CustomerServiceAgent(role=ROLE_CUSTOMER)
     assert agent.trace.session_role == ROLE_CUSTOMER
     assert agent.trace.to_dict()["session_role"] == ROLE_CUSTOMER
+
+
+def test_internal_agent_records_its_real_role():
+    """进程内构造的 Agent 仍如实记录自己的角色（审计不能撒谎）。"""
+    agent = CustomerServiceAgent(role=ROLE_ADMIN)
+    assert agent.trace.session_role == ROLE_ADMIN
+    assert agent.trace.to_dict()["session_role"] == ROLE_ADMIN
