@@ -53,7 +53,24 @@ from app.prompts_registry import (
 
 logger = logging.getLogger(__name__)
 
-# 默认启用的工具（与改造前 CustomerServiceAgent 的硬编码列表一致）
+# 阶段 4：业务查询工具（只读；归属校验在 Port 层做）
+BUSINESS_TOOL_NAMES: tuple[str, ...] = (
+    "customer_get_profile",
+    "customer_get_membership",
+    "customer_list_service_history",
+    "product_search",
+    "product_get_detail",
+    "product_get_price_stock",
+    "order_get",
+    "order_list_recent",
+    "order_get_status",
+    "logistics_track",
+    "logistics_list_exceptions",
+)
+
+# 默认启用的工具
+# 阶段 4 起包含业务查询工具 —— 验收要求"Single Agent 能回答订单、库存、
+# 会员等级类问题"，这些能力必须默认可用。
 DEFAULT_TOOL_NAMES: tuple[str, ...] = (
     "get_current_datetime",
     "web_search",
@@ -64,7 +81,7 @@ DEFAULT_TOOL_NAMES: tuple[str, ...] = (
     "pdf_generate",
     "resource_download",
     "web_scraping",
-)
+) + BUSINESS_TOOL_NAMES
 
 # 工具名 -> 工厂（延迟导入，避免循环依赖）
 TOOL_FACTORIES: dict[str, str] = {
@@ -77,6 +94,18 @@ TOOL_FACTORIES: dict[str, str] = {
     "pdf_generate": "app.tools.PDFGenerationTool:PDFGenerationTool",
     "resource_download": "app.tools.ResourceDownloadTool:ResourceDownloadTool",
     "web_scraping": "app.tools.WebScrapingTool:WebScrapingTool",
+    # 阶段 4：业务工具
+    "customer_get_profile": "app.tools.CustomerTools:CustomerGetProfileTool",
+    "customer_get_membership": "app.tools.CustomerTools:CustomerGetMembershipTool",
+    "customer_list_service_history": "app.tools.CustomerTools:CustomerListServiceHistoryTool",
+    "product_search": "app.tools.ProductTools:ProductSearchTool",
+    "product_get_detail": "app.tools.ProductTools:ProductGetDetailTool",
+    "product_get_price_stock": "app.tools.ProductTools:ProductGetPriceStockTool",
+    "order_get": "app.tools.OrderTools:OrderGetTool",
+    "order_list_recent": "app.tools.OrderTools:OrderListRecentTool",
+    "order_get_status": "app.tools.OrderTools:OrderGetStatusTool",
+    "logistics_track": "app.tools.LogisticsTools:LogisticsTrackTool",
+    "logistics_list_exceptions": "app.tools.LogisticsTools:LogisticsListExceptionsTool",
 }
 
 

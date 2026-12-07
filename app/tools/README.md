@@ -15,6 +15,10 @@
 | 8.3 文件类工具越权修复 | ✅ |
 | 8.4 工具调用审计 | ✅ |
 | **移除 `terminal` 工具**（客服场景不需要任意命令执行） | ✅ |
+| 4.3 业务工具（11 个查询类） | ✅ |
+| 4.4 `ToolMetadata` 扩展（数据域 / 确认 / 外部 / 副作用 / 权限点） | ✅ |
+| 4.5 统一返回格式 + Port 层掩码 | ✅ |
+| 4.7 工具输出护栏 | ✅ |
 
 ## 一、工具元数据
 
@@ -23,18 +27,37 @@
 ```python
 ToolMetadata(
     name="pdf_generate",
-    category="file",           # time/search/knowledge/interaction/file/execution
+    category="file",           # time/search/knowledge/interaction/file/execution/business
     read_only=False,           # 是否只读
     timeout=60.0,              # 超时（秒）
     min_role="agent",          # 最低角色
     risk="medium",             # low/medium/high
     tags=[],
+    # --- 阶段 4 新增 ---
+    data_scope="none",           # none/public/own/internal
+    requires_confirmation=False,  # 是否需要用户确认（写操作）
+    external=False,              # 是否外部系统工具（未来的 MCP）
+    side_effects=[],             # 副作用声明
+    required_permissions=[],     # 细粒度权限点
 )
 ```
 
 `DEFAULT_METADATA` 表为内置工具登记了默认元数据；自定义工具走兜底逻辑（`min_role=customer`）。
 
 > **无 `terminal` 条目** —— 该工具已从项目中彻底移除。
+
+### 阶段 4 的五个新字段
+
+| 字段 | 作用 |
+|---|---|
+| `data_scope` | 工具能碰到哪一类数据。`own` 的工具**必须**做归属校验；`public` 的（商品目录）任何人可查 |
+| `requires_confirmation` | 写操作标记（阶段 4 只做标记，阶段 7 实现确认流程） |
+| `external` | 外部系统工具。其返回值一律视为**不可信资料**（为未来 MCP 接入预留） |
+| `side_effects` | 副作用声明（写入外部系统 / 修改本地状态 / 发送通知） |
+| `required_permissions` | 细粒度权限点（`order.read` / `logistics.read`），比 `min_role` 更精确 |
+
+> `data_scope` 是归属校验的**依据**：`own` 类的工具在 Port 层比对 `customer_id`。
+> 归属校验放在 Port 层而不是工具层 —— 见 [`app/ports/README.md`](../ports/README.md)。
 
 ## 二、角色权限模型
 
@@ -144,6 +167,43 @@ await tools.execute("pdf_generate", {...})   # role=customer -> ToolPermissionEr
 ```
 
 给 S8 评测、S9 失败归因提供"哪个工具最常出问题"的视角。
+
+## 四·五、业务工具（阶段 4.3）
+
+11 个查询类工具，分四个文件：
+
+| 文件 | 工具 |
+|---|---|
+| `CustomerTools.py` | `customer_get_profile` / `customer_get_membership` / `customer_list_service_history` |
+| `ProductTools.py` | `product_search` / `product_get_detail` / `product_get_price_stock` |
+| `OrderTools.py` | `order_get` / `order_list_recent` / `order_get_status` |
+| `LogisticsTools.py` | `logistics_track` / `logistics_list_exceptions` |
+
+### 三条硬约束
+
+**① `customer_id` 不在模型可见参数里。**
+
+它来自可信的 `RequestContext`（见 [`app/ports/README.md`](../ports/README.md)）。
+模型看不到、填不了 —— 否则用户一句"查 C1002 的订单"就可能越权。
+
+**② 归属校验在 Port 层。**
+
+`customer_id` 不匹配的订单/物流按 **"不存在"** 处理，且错误文案不带订单号 ——
+告诉用户"这个订单存在但不是你的"等于泄露订单存在性。
+
+**③ 统一返回格式。**
+
+```json
+{"ok": true, "data": {...}, "as_of": "2026-12-08 09:00:00", "source": "mock", "error": null}
+```
+
+`ok=false` 是**正常业务结果**（查不到），不是异常 —— 抛异常会让模型以为工具坏了从而反复重试。
+
+### 输出护栏
+
+业务工具的返回**也会**过一遍护栏（兜底脱敏），但不加"不可信资料"标记 ——
+它们是系统自己的可信数据。加标记的是 `web_scraping` / `web_search` /
+`knowledge_base`。
 
 ## 五、会话角色的传递与落库
 

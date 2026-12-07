@@ -212,7 +212,9 @@ class AgentHarness:
         """
         self._apply_limits()
         try:
-            async for event in self.agent.run_stream(user_prompt, run_id=run_id, chat_id=chat_id):
+            async for event in self.agent.run_stream(
+                user_prompt, run_id=run_id, chat_id=chat_id
+            ):
                 self._check_cancelled()
                 self._check_deadline()
                 yield event

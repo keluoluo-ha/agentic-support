@@ -57,6 +57,8 @@ from app.agent.harness import AgentHarness, HarnessLimits
 from app.agent.task_store import AgentTaskStore
 from app.agent.trace import StepKind, hash_prompt
 from app.agent.trace_store import AgentTraceStore
+from app.guardrails import block_message, check_input
+from app.ports.request_context import RequestContext, request_context
 from app.schema import Message
 from app.tools.registry import DEFAULT_ROLE
 
@@ -339,6 +341,31 @@ class AgentRunner:
             }
         attach(hashes)
 
+    # -- 护栏（阶段 4.7） ---------------------------------------------------
+    # 护栏的实际执行在 `BaseAgent._apply_input_guardrail` ——
+    # 放在 Agent 层而不是 Runner 层，保证"绕过 Runner 直接调 agent.run()"
+    # 也受保护。这里只保留 Runner 的调用入口。
+
+    # -- 请求上下文（阶段 4.1） ---------------------------------------------
+    @staticmethod
+    def _attach_request_context(agent, request: RunRequest, run_id: str) -> RequestContext:
+        """构造并注入可信的请求上下文。
+
+        user_id / role 来自 HTTP 层（**不来自模型，也不来自不可信参数**），
+        业务工具据此做归属校验。
+        """
+        ctx = RequestContext(
+            user_id=request.user_id,
+            role=request.role or DEFAULT_ROLE,
+            conversation_id=request.conversation_id,
+            task_id=run_id,
+            root_task_id=run_id,
+        )
+        collection = getattr(agent, "available_tools", None)
+        if collection is not None and hasattr(collection, "set_request_context"):
+            collection.set_request_context(ctx)
+        return ctx
+
     # -- 对外 ---------------------------------------------------------------
     async def _run_events(self, request: RunRequest, sink: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
         """执行一次 Agent，产出统一事件流。
@@ -361,6 +388,8 @@ class AgentRunner:
             user_id=request.user_id,
             task_id=run_id,
         )
+        # 阶段 4.1：注入可信请求上下文（业务工具据此做归属校验）
+        self._attach_request_context(agent, request, run_id)
 
         harness = AgentHarness(agent, self.limits)
         sink["harness"] = harness

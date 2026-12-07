@@ -3,6 +3,25 @@ from app.skills.loader import SkillLoader
 from app.skills.registry import get_customer_service_registry
 from app.skills.selector import SkillSelector
 from app.tools.AskHumanTool import AskHumanTool
+from app.tools.CustomerTools import (
+    CustomerGetMembershipTool,
+    CustomerGetProfileTool,
+    CustomerListServiceHistoryTool,
+)
+from app.tools.LogisticsTools import (
+    LogisticsListExceptionsTool,
+    LogisticsTrackTool,
+)
+from app.tools.OrderTools import (
+    OrderGetStatusTool,
+    OrderGetTool,
+    OrderListRecentTool,
+)
+from app.tools.ProductTools import (
+    ProductGetDetailTool,
+    ProductGetPriceStockTool,
+    ProductSearchTool,
+)
 from app.tools.RAGSearchTool import RAGSearchTool
 from app.tools.WebSearchTool import WebSearchTool
 from app.tools.DateTimeTool import DateTimeTool
@@ -59,6 +78,18 @@ class CustomerServiceAgent(ToolCallAgent):
             PDFGenerationTool(),
             ResourceDownloadTool(),
             WebScrapingTool(),
+            # 阶段 4：业务查询工具（订单/物流/会员/商品）
+            CustomerGetProfileTool(),
+            CustomerGetMembershipTool(),
+            CustomerListServiceHistoryTool(),
+            ProductSearchTool(),
+            ProductGetDetailTool(),
+            ProductGetPriceStockTool(),
+            OrderGetTool(),
+            OrderListRecentTool(),
+            OrderGetStatusTool(),
+            LogisticsTrackTool(),
+            LogisticsListExceptionsTool(),
             role=role,
         )
         # 2. 传给父类 → 父类存为 self.available_tools

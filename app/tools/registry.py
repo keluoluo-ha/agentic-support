@@ -51,6 +51,18 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "web_scraping",
         "ask_human",
         "terminate",
+        # 阶段 4：业务查询工具（只读；归属校验在 Port 层）
+        "customer_get_profile",
+        "customer_get_membership",
+        "customer_list_service_history",
+        "product_search",
+        "product_get_detail",
+        "product_get_price_stock",
+        "order_get",
+        "order_list_recent",
+        "order_get_status",
+        "logistics_track",
+        "logistics_list_exceptions",
     ),
     ROLE_AGENT: (
         "get_current_datetime",
@@ -62,6 +74,18 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "file_operation",
         "pdf_generate",
         "resource_download",
+        # 阶段 4：坐席同样能查业务数据
+        "customer_get_profile",
+        "customer_get_membership",
+        "customer_list_service_history",
+        "product_search",
+        "product_get_detail",
+        "product_get_price_stock",
+        "order_get",
+        "order_list_recent",
+        "order_get_status",
+        "logistics_track",
+        "logistics_list_exceptions",
     ),
     ROLE_ADMIN: (
         "get_current_datetime",
@@ -73,6 +97,17 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "file_operation",
         "pdf_generate",
         "resource_download",
+        "customer_get_profile",
+        "customer_get_membership",
+        "customer_list_service_history",
+        "product_search",
+        "product_get_detail",
+        "product_get_price_stock",
+        "order_get",
+        "order_list_recent",
+        "order_get_status",
+        "logistics_track",
+        "logistics_list_exceptions",
     ),
 }
 
@@ -90,6 +125,18 @@ CATEGORY_KNOWLEDGE = "knowledge"
 CATEGORY_INTERACTION = "interaction"
 CATEGORY_FILE = "file"
 CATEGORY_EXECUTION = "execution"
+# 阶段 4：业务数据类工具
+CATEGORY_BUSINESS = "business"
+
+# ---------------------------------------------------------------------------
+# 数据域（data_scope）
+# ---------------------------------------------------------------------------
+# 工具能碰到的数据域。归属校验的基础 —— `own` 表示"只能访问自己的数据"。
+
+DATA_SCOPE_NONE = "none"            # 不接触业务数据
+DATA_SCOPE_PUBLIC = "public"        # 公开数据（商品目录等，任何人可查）
+DATA_SCOPE_OWN = "own"              # 只能访问自己的数据（订单、物流、工单）
+DATA_SCOPE_INTERNAL = "internal"    # 内部数据（需更高权限）
 
 
 @dataclass
@@ -110,6 +157,23 @@ class ToolMetadata:
     # 额外标签
     tags: list[str] = field(default_factory=list)
 
+    # --- 阶段 4 新增字段 ---------------------------------------------
+    # 数据域：这个工具能碰到哪一类数据。
+    # `own` 的工具必须做归属校验（OrderPort / LogisticsPort 在 Port 层做）。
+    data_scope: str = DATA_SCOPE_NONE
+    # 是否需要用户确认才能执行（写操作为 True）。
+    # 阶段 4 只做标记；阶段 7 实现确认流程（ConfirmationService）。
+    requires_confirmation: bool = False
+    # 是否为外部系统工具（未来的 MCP 工具走这里接入）。
+    # 外部工具的返回值一律视为"不可信资料"。
+    external: bool = False
+    # 副作用声明：写入外部系统 / 修改本地状态 / 发送通知 等。
+    # 空列表表示纯读。
+    side_effects: list[str] = field(default_factory=list)
+    # 需要的权限点（比 min_role 更细粒度）。
+    # 例：["order.read", "logistics.read"]
+    required_permissions: list[str] = field(default_factory=list)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
@@ -120,6 +184,12 @@ class ToolMetadata:
             "min_role": self.min_role,
             "risk": self.risk,
             "tags": list(self.tags),
+            # 阶段 4
+            "data_scope": self.data_scope,
+            "requires_confirmation": self.requires_confirmation,
+            "external": self.external,
+            "side_effects": list(self.side_effects),
+            "required_permissions": list(self.required_permissions),
         }
 
 
@@ -178,6 +248,81 @@ DEFAULT_METADATA: dict[str, ToolMetadata] = {
         min_role=ROLE_AGENT, risk="medium",
     ),
 }
+
+
+# ---------------------------------------------------------------------------
+# 业务工具元数据（阶段 4）
+# ---------------------------------------------------------------------------
+# `data_scope` 标注工具能碰到的数据域，是归属校验的依据：
+# - `own` 的工具只能访问当前登录用户自己的数据；
+# - `public` 的工具（商品目录）任何人可查。
+#
+# `required_permissions` 比 `min_role` 更细 —— 阶段 7 的写操作会用到。
+
+BUSINESS_TOOL_METADATA: dict[str, ToolMetadata] = {
+    # -- 客户 --
+    "customer_get_profile": ToolMetadata(
+        name="customer_get_profile", category=CATEGORY_BUSINESS,
+        description="查询当前用户的客户档案", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_OWN, required_permissions=["customer.read"],
+    ),
+    "customer_get_membership": ToolMetadata(
+        name="customer_get_membership", category=CATEGORY_BUSINESS,
+        description="查询当前用户的会员信息", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_OWN, required_permissions=["membership.read"],
+    ),
+    "customer_list_service_history": ToolMetadata(
+        name="customer_list_service_history", category=CATEGORY_BUSINESS,
+        description="查询当前用户的历史服务记录", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_OWN, required_permissions=["customer.read"],
+    ),
+    # -- 商品（公开数据） --
+    "product_search": ToolMetadata(
+        name="product_search", category=CATEGORY_BUSINESS,
+        description="按关键词搜索商品", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_PUBLIC, required_permissions=["product.read"],
+    ),
+    "product_get_detail": ToolMetadata(
+        name="product_get_detail", category=CATEGORY_BUSINESS,
+        description="查询商品详情", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_PUBLIC, required_permissions=["product.read"],
+    ),
+    "product_get_price_stock": ToolMetadata(
+        name="product_get_price_stock", category=CATEGORY_BUSINESS,
+        description="查询商品价格与库存", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_PUBLIC, required_permissions=["product.read"],
+    ),
+    # -- 订单（归属校验） --
+    "order_get": ToolMetadata(
+        name="order_get", category=CATEGORY_BUSINESS,
+        description="查询订单详情", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_OWN, required_permissions=["order.read"],
+    ),
+    "order_list_recent": ToolMetadata(
+        name="order_list_recent", category=CATEGORY_BUSINESS,
+        description="查询最近订单", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_OWN, required_permissions=["order.read"],
+    ),
+    "order_get_status": ToolMetadata(
+        name="order_get_status", category=CATEGORY_BUSINESS,
+        description="查询订单状态", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_OWN, required_permissions=["order.read"],
+    ),
+    # -- 物流（归属校验） --
+    "logistics_track": ToolMetadata(
+        name="logistics_track", category=CATEGORY_BUSINESS,
+        description="查询物流轨迹", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_OWN, required_permissions=["logistics.read"],
+    ),
+    "logistics_list_exceptions": ToolMetadata(
+        name="logistics_list_exceptions", category=CATEGORY_BUSINESS,
+        description="查询物流异常", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_OWN, required_permissions=["logistics.read"],
+    ),
+}
+
+# 业务工具统一并入默认元数据表 —— 未显式登记的工具走这里兜底
+DEFAULT_METADATA.update(BUSINESS_TOOL_METADATA)
 
 
 class ToolRegistry:

@@ -93,6 +93,47 @@ class BaseAgent(ABC):
 
             raise AgentTimeoutError(f"任务总耗时超过上限 {self.total_timeout}s")
 
+    # -- 护栏（阶段 4.7） ---------------------------------------------------
+    def _apply_input_guardrail(self, user_prompt: str) -> str | None:
+        """对用户输入做护栏检查。
+
+        **下沉到 BaseAgent**（而不是只放在 AgentRunner）：护栏是 Agent 的
+        安全边界，不能因为调用方"忘了走 Runner"就被绕过 ——
+        `agent.run()` 直接调用同样必须受保护。
+
+        命中时：记 Trace + 返回拦截说明（作为系统消息注入），
+        让模型自己向用户解释 —— 而不是整个请求 500 崩掉。
+
+        返回拦截说明（未拦截则返回 None）。
+        """
+        from app.guardrails import block_message, check_input
+
+        verdict = check_input(user_prompt)
+        if not verdict.blocked:
+            return None
+
+        note = block_message(verdict.category)
+        logger.warning(
+            "input guardrail blocked category=%s matched=%s task_id=%s",
+            verdict.category, verdict.matched, self.execution.task_id,
+        )
+        self.trace.record(
+            StepKind.GUARDRAIL,
+            status=StepStatus.FAILED,
+            error_code="GUARDRAIL_BLOCKED",
+            error_message=verdict.reason,
+            extra={
+                "direction": "input",
+                "category": verdict.category,
+                "matched": list(verdict.matched),
+            },
+        )
+        # 执行侧也要拦一道：模型可能不理会系统消息里的说明仍去调工具
+        collection = getattr(self, "available_tools", None)
+        if collection is not None and hasattr(collection, "guard_blocked"):
+            collection.guard_blocked = True
+        return note
+
     # -- 主循环（非流式） ---------------------------------------------------
     async def run(self, user_prompt: str = None) -> str:
         self.state = AgentState.RUNNING
@@ -103,6 +144,10 @@ class BaseAgent(ABC):
             self.update_memory("user", user_prompt)
             await self.on_user_input(user_prompt)
             self.load_memory_context()
+            # 阶段 4.7：输入护栏（命中不抛 500，转成系统消息让模型自己说明）
+            guard_note = self._apply_input_guardrail(user_prompt)
+            if guard_note:
+                self.guard_note = guard_note
 
         try:
             while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
@@ -183,6 +228,10 @@ class BaseAgent(ABC):
             # 导致 SSE 请求不加载长期记忆/客户上下文，而非流式路径却加载 ——
             # 两条路径行为不一致，且轨迹里没有 MEMORY_CONTEXT 步骤）。
             self.load_memory_context()
+            # 阶段 4.7：护栏拦截说明注入（作为系统消息，见 _build_system_msgs）
+            guard_note = self._apply_input_guardrail(user_prompt)
+            if guard_note:
+                self.guard_note = guard_note
 
         try:
             while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:

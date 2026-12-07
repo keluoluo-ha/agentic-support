@@ -36,6 +36,8 @@
 | 🚪 统一执行入口 | `AgentRunner` 收拢构造/落库/SSE/持久化；ContextVar 贯穿 task_id / user_id，子 Agent 自动继承 |
 | 📝 提示词注册表 | 提示词外置为 **YAML + 版本 + 契约**，哈希入 Trace；**AgentFactory** 按配置装配 Agent |
 | 🧠 记忆治理 | 长期记忆写入前**脱敏 + 实时业务事实过滤 + 冲突按来源优先级裁决** |
+| 🧩 业务 Port 层 | 5 个 Port（客户/商品/订单/物流/审计）+ Mock 适配器；**归属校验与掩码在 Port 层** |
+| 🔒 双向护栏 | **输入**拦注入与危险命令，**输出**脱敏 + 外部内容打"不可信资料"标记；拦截**不抛 500** |
 | 💬 多轮上下文 | 按 `chatId` 加载最近 6 轮历史 + 请求结束写回，模型能记住上一轮说了什么 |
 | 💾 三层记忆 | 短期 token 预算窗口 + 长期情景/语义记忆（MySQL 独立表）+ **可插拔客户上下文（脱敏摘要）** |
 | 📚 RAG 统一检索 | 自适应相似度阈值（0.30 → 0.15 → 0.05）、多集合覆盖、内容去重、引用标注 |
@@ -142,6 +144,8 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 │   │   └── factory.py          #   ★ AgentFactory：按配置装配 Agent
 │   ├── prompt_templates/       # ★ 提示词 YAML（id / version / 契约）
 │   ├── prompts_registry.py     # ★ 提示词注册表（加载 + 哈希 + 降级）
+│   ├── ports/                  # ★ 业务 Port 层（5 个 Port + Mock 适配器）
+│   ├── guardrails/             # ★ 双向护栏（输入注入 / 输出脱敏与打标）
 │   ├── skills/                 # ★ Skill 系统（客服 Skill 独立根目录）
 │   ├── tools/                  # ★ 工具集 + 注册表与权限治理（无 terminal）
 │   ├── memory/                 # ★ 三层记忆 + Profile Provider + 记忆治理
@@ -180,6 +184,8 @@ python -m pytest tests/ -q
 | `test_prompts_registry.py` | **提示词 YAML 解析 / 哈希 / 降级回退** |
 | `test_memory*.py` | 三层记忆、DB 集成、持久化、**客户上下文脱敏**、**记忆治理** |
 | `test_rag_retriever.py` / `test_rag_eval.py` / `test_rag_orchestrator.py` / `test_rag_indexer.py` | 统一检索、客服知识库离线评测、**编排层**、**索引分类元数据** |
+| `test_business_tools.py` / `test_business_e2e.py` | **11 个业务工具**、Port 归属校验、掩码、统一返回格式、审计 |
+| `test_guardrails.py` | 输入注入/危险命令拦截、输出脱敏与打标、Trace 记录 |
 | `test_evaluation.py` / `test_attribution_regression.py` | 评测规则、Judge、**硬失败条件**、归因、回归对比 |
 | `test_e2e_integration.py` | **全链路联调**（SSE → Agent → Skill → 工具 → 记忆 → Trace → 评测） |
 
@@ -213,6 +219,8 @@ python -m evaluation.run_eval --offline --name current \
 | [`app/tools/README.md`](app/tools/README.md) | 工具注册表、角色权限、文件安全 |
 | [`app/memory/README.md`](app/memory/README.md) | 三层记忆体系 + Profile Provider |
 | [`app/rag/README.md`](app/rag/README.md) | RAG 统一检索层与客服离线评测 |
+| [`app/ports/README.md`](app/ports/README.md) | **业务 Port 层**：归属校验、掩码、统一返回格式、审计 |
+| [`app/guardrails/README.md`](app/guardrails/README.md) | **护栏**：输入拦截、输出脱敏与"不可信资料"标记 |
 | [`十阶段改造总结.md`](十阶段改造总结.md) | 历史改造总结（情感时代） |
 | [`项目总结与面试准备.md`](项目总结与面试准备.md) | 简历与面试问答 |
 

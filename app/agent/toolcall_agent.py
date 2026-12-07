@@ -77,6 +77,11 @@ class ToolCallAgent(ReActAgent):
         msgs = []
         if self.system_prompt:
             msgs.append(Message.system_message(self.system_prompt))
+        # 阶段 4.7：护栏拦截说明 —— 告诉模型"这条请求已被安全策略拦下"，
+        # 让它向用户解释并转向能提供的服务，而不是尝试照做。
+        guard_note = getattr(self, "guard_note", None)
+        if guard_note:
+            msgs.append(Message.system_message(guard_note))
         # 记忆上下文注入（第六阶段）：画像 + 长期记忆
         memory_context = getattr(self, "memory_context", "")
         if memory_context:

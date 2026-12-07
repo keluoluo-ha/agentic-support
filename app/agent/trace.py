@@ -37,6 +37,7 @@ class StepKind(StrEnum):
     RAG = "RAG"                     # 检索
     LIFECYCLE = "LIFECYCLE"         # 任务开始/结束/取消
     ERROR = "ERROR"                 # 步骤级异常
+    GUARDRAIL = "GUARDRAIL"         # 护栏拦截（阶段 4.7）
 
 
 class StepStatus(StrEnum):

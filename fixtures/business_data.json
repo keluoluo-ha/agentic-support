@@ -1,0 +1,422 @@
+{
+  "customers": [
+    {
+      "customer_id": "C1001",
+      "name": "张伟",
+      "membership_level": "黄金会员",
+      "phone": "13800138000",
+      "email": "zhangwei@example.com",
+      "registered_at": "2023-04-12",
+      "tags": ["数码爱好者", "偏好线上客服"]
+    },
+    {
+      "customer_id": "C1002",
+      "name": "李娜",
+      "membership_level": "白银会员",
+      "phone": "13900139000",
+      "email": "lina@example.com",
+      "registered_at": "2024-09-01",
+      "tags": ["价格敏感"]
+    },
+    {
+      "customer_id": "C1003",
+      "name": "王强",
+      "membership_level": "钻石会员",
+      "phone": "13700137000",
+      "email": "wangqiang@example.com",
+      "registered_at": "2021-11-20",
+      "tags": ["企业客户", "批量采购"]
+    }
+  ],
+
+  "memberships": [
+    {
+      "customer_id": "C1001",
+      "level": "黄金会员",
+      "points": 12480,
+      "discount_rate": 0.95,
+      "expires_at": "2027-04-12",
+      "benefits": ["95 折", "免运费", "优先客服", "延长保修 3 个月"]
+    },
+    {
+      "customer_id": "C1002",
+      "level": "白银会员",
+      "points": 2350,
+      "discount_rate": 0.98,
+      "expires_at": "2026-12-01",
+      "benefits": ["98 折", "生日券"]
+    },
+    {
+      "customer_id": "C1003",
+      "level": "钻石会员",
+      "points": 58900,
+      "discount_rate": 0.9,
+      "expires_at": "2027-11-20",
+      "benefits": ["9 折", "免运费", "专属顾问", "延长保修 12 个月", "优先发货"]
+    }
+  ],
+
+  "service_history": [
+    {
+      "customer_id": "C1001",
+      "ticket_id": "T20250101-001",
+      "category": "订单售后",
+      "status": "已关闭",
+      "created_at": "2025-01-01 10:22",
+      "summary": "咨询耳机左耳无声的排查步骤，已引导完成重置"
+    },
+    {
+      "customer_id": "C1001",
+      "ticket_id": "T20250315-004",
+      "category": "账号账单",
+      "status": "已关闭",
+      "created_at": "2025-03-15 14:05",
+      "summary": "发票抬头修改，已在订单页自助完成"
+    },
+    {
+      "customer_id": "C1001",
+      "ticket_id": "T20251002-002",
+      "category": "物流异常",
+      "status": "处理中",
+      "created_at": "2025-10-02 09:40",
+      "summary": "配送超时，已发起催办，等待承运商回复"
+    },
+    {
+      "customer_id": "C1002",
+      "ticket_id": "T20250620-007",
+      "category": "商品咨询",
+      "status": "已关闭",
+      "created_at": "2025-06-20 16:11",
+      "summary": "对比两款降噪耳机，已给出对比表"
+    },
+    {
+      "customer_id": "C1003",
+      "ticket_id": "T20250908-003",
+      "category": "订单售后",
+      "status": "已关闭",
+      "created_at": "2025-09-08 11:02",
+      "summary": "批量订单换货，20 台，已完成"
+    },
+    {
+      "customer_id": "C1003",
+      "ticket_id": "T20251111-001",
+      "category": "账号账单",
+      "status": "已关闭",
+      "created_at": "2025-11-11 13:55",
+      "summary": "企业账户开票资料变更"
+    }
+  ],
+
+  "products": [
+    {
+      "product_id": "P-A1001",
+      "name": "星云 Pro 无线降噪耳机",
+      "category": "耳机",
+      "brand": "星云",
+      "price": 1299.0,
+      "summary": "主动降噪，支持多设备连接，40 小时续航",
+      "specs": {
+        "降噪深度": "-42dB",
+        "续航": "40 小时（含充电盒）",
+        "蓝牙版本": "5.3",
+        "重量": "4.6g（单耳）",
+        "防水等级": "IPX4"
+      },
+      "description": "星云 Pro 是面向通勤与长途场景的主动降噪耳机，支持双设备同时连接与空间音频。",
+      "features": ["主动降噪 -42dB", "多设备无缝切换", "40 小时续航", "入耳检测", "无线充电"],
+      "compatible_models": ["iPhone 12 及以上", "小米 13", "华为 Mate 60", "通用蓝牙设备"]
+    },
+    {
+      "product_id": "P-A1002",
+      "name": "星云 Air 半入耳蓝牙耳机",
+      "category": "耳机",
+      "brand": "星云",
+      "price": 399.0,
+      "summary": "半入耳佩戴，透气不压耳，适合长时间佩戴",
+      "specs": {
+        "佩戴方式": "半入耳",
+        "续航": "24 小时",
+        "蓝牙版本": "5.3",
+        "重量": "3.9g（单耳）",
+        "防水等级": "IPX4"
+      },
+      "description": "半入耳结构不堵塞耳道，适合需要长时间佩戴且关注环境音的用户。",
+      "features": ["半入耳无压迫", "环境音通透", "24 小时续航", "快速充电 10 分钟用 2 小时"],
+      "compatible_models": ["iPhone 11 及以上", "小米 11", "通用蓝牙设备"]
+    },
+    {
+      "product_id": "P-B2001",
+      "name": "远山 65W 氮化镓充电器",
+      "category": "配件",
+      "brand": "远山",
+      "price": 199.0,
+      "summary": "双 C 口氮化镓，折叠插脚，支持 PD3.0 / PPS",
+      "specs": {
+        "最大功率": "65W",
+        "接口": "USB-C x2",
+        "协议": "PD3.0 / PPS / QC4+",
+        "尺寸": "68 x 45 x 32 mm",
+        "重量": "115g"
+      },
+      "description": "65W 双口氮化镓充电器，可同时给笔记本与手机供电，折叠插脚便于出差携带。",
+      "features": ["65W 双口输出", "GaN 氮化镓", "折叠插脚", "过流过压保护", "PPS 快充"],
+      "compatible_models": ["USB-C 设备", "USB-C 电源线", "Lightning 设备（需线缆）"]
+    },
+    {
+      "product_id": "P-C3001",
+      "name": "微光 便携投影仪 X2",
+      "category": "影音",
+      "brand": "微光",
+      "price": 2499.0,
+      "summary": "1080P 原生分辨率，600ANSI 流明，内置电池",
+      "specs": {
+        "分辨率": "1920 x 1080",
+        "亮度": "600 ANSI 流明",
+        "电池续航": "2.5 小时",
+        "接口": "HDMI x1 / USB x1 / 3.5mm",
+        "重量": "1.1kg"
+      },
+      "description": "内置电池的便携投影仪，适合户外露营与出差演示，支持自动对焦与梯形校正。",
+      "features": ["1080P 原生分辨率", "600ANSI 流明", "内置电池 2.5 小时", "自动对焦", "自动梯形校正"],
+      "compatible_models": ["手机（HDMI 转换器）", "笔记本", "游戏主机"]
+    },
+    {
+      "product_id": "P-C3002",
+      "name": "微光 便携投影仪 Mini",
+      "category": "影音",
+      "brand": "微光",
+      "price": 1299.0,
+      "summary": "720P，300ANSI 流明，体积更小更便携",
+      "specs": {
+        "分辨率": "1280 x 720",
+        "亮度": "300 ANSI 流明",
+        "电池续航": "3 小时",
+        "接口": "HDMI x1 / USB-C x1",
+        "重量": "0.6kg"
+      },
+      "description": "轻量入门款便携投影仪，适合租房、宿舍等小空间使用。",
+      "features": ["720P", "300ANSI 流明", "内置电池 3 小时", "自动对焦", "轻量机身 0.6kg"],
+      "compatible_models": ["手机", "笔记本"]
+    }
+  ],
+
+  "price_stock": [
+    {
+      "product_id": "P-A1001",
+      "price": 1299.0,
+      "original_price": 1499.0,
+      "stock": 42,
+      "updated_at": "2026-12-08 09:00:00"
+    },
+    {
+      "product_id": "P-A1002",
+      "price": 399.0,
+      "original_price": null,
+      "stock": 156,
+      "updated_at": "2026-12-08 09:00:00"
+    },
+    {
+      "product_id": "P-B2001",
+      "price": 199.0,
+      "original_price": 249.0,
+      "stock": 8,
+      "updated_at": "2026-12-08 09:00:00"
+    },
+    {
+      "product_id": "P-C3001",
+      "price": 2499.0,
+      "original_price": null,
+      "stock": 0,
+      "updated_at": "2026-12-08 09:00:00"
+    },
+    {
+      "product_id": "P-C3002",
+      "price": 1299.0,
+      "original_price": 1499.0,
+      "stock": 23,
+      "updated_at": "2026-12-08 09:00:00"
+    }
+  ],
+
+  "orders": [
+    {
+      "order_id": "SO2026120110001",
+      "customer_id": "C1001",
+      "status": "已发货",
+      "created_at": "2026-12-01 10:12:33",
+      "paid_at": "2026-12-01 10:13:02",
+      "total_amount": 1298.0,
+      "shipping_fee": 0.0,
+      "receiver_name": "张伟",
+      "address": "北京市海淀区中关村大街1号****",
+      "items": [
+        {"product_id": "P-A1001", "name": "星云 Pro 无线降噪耳机", "quantity": 1, "unit_price": 1299.0}
+      ],
+      "tracking_no": "YT2026120212345"
+    },
+    {
+      "order_id": "SO2026120510002",
+      "customer_id": "C1001",
+      "status": "待发货",
+      "created_at": "2026-12-05 20:41:08",
+      "paid_at": "2026-12-05 20:41:55",
+      "total_amount": 398.0,
+      "shipping_fee": 0.0,
+      "receiver_name": "张伟",
+      "address": "北京市海淀区中关村大街1号****",
+      "items": [
+        {"product_id": "P-A1002", "name": "星云 Air 半入耳蓝牙耳机", "quantity": 1, "unit_price": 399.0}
+      ],
+      "tracking_no": null
+    },
+    {
+      "order_id": "SO202611200001",
+      "customer_id": "C1001",
+      "status": "已完成",
+      "created_at": "2026-11-20 09:00:00",
+      "paid_at": "2026-11-20 09:00:30",
+      "total_amount": 199.0,
+      "shipping_fee": 0.0,
+      "receiver_name": "张伟",
+      "address": "北京市海淀区中关村大街1号****",
+      "items": [
+        {"product_id": "P-B2001", "name": "远山 65W 氮化镓充电器", "quantity": 1, "unit_price": 199.0}
+      ],
+      "tracking_no": "YT2026112111111"
+    },
+    {
+      "order_id": "SO2026120310003",
+      "customer_id": "C1002",
+      "status": "待付款",
+      "created_at": "2026-12-03 15:22:10",
+      "paid_at": null,
+      "total_amount": 2499.0,
+      "shipping_fee": 0.0,
+      "receiver_name": "李娜",
+      "address": "上海市浦东新区世纪大道100号****",
+      "items": [
+        {"product_id": "P-C3001", "name": "微光 便携投影仪 X2", "quantity": 1, "unit_price": 2499.0}
+      ],
+      "tracking_no": null
+    },
+    {
+      "order_id": "SO2026110500004",
+      "customer_id": "C1003",
+      "status": "已发货",
+      "created_at": "2026-11-05 11:05:00",
+      "paid_at": "2026-11-05 11:05:40",
+      "total_amount": 25980.0,
+      "shipping_fee": 0.0,
+      "receiver_name": "王强",
+      "address": "深圳市南山区科技园****",
+      "items": [
+        {"product_id": "P-C3002", "name": "微光 便携投影仪 Mini", "quantity": 20, "unit_price": 1299.0}
+      ],
+      "tracking_no": "SF2026110612345"
+    }
+  ],
+
+  "order_status": [
+    {
+      "order_id": "SO2026120110001",
+      "status": "已发货",
+      "status_detail": "包裹已由顺丰揽收，预计 12-08 送达",
+      "updated_at": "2026-12-07 08:30:00",
+      "can_cancel": false,
+      "can_refund": true
+    },
+    {
+      "order_id": "SO2026120510002",
+      "status": "待发货",
+      "status_detail": "订单已支付，仓库正在备货",
+      "updated_at": "2026-12-06 03:00:00",
+      "can_cancel": true,
+      "can_refund": true
+    },
+    {
+      "order_id": "SO202611200001",
+      "status": "已完成",
+      "status_detail": "用户已确认收货",
+      "updated_at": "2026-11-25 19:12:00",
+      "can_cancel": false,
+      "can_refund": false
+    },
+    {
+      "order_id": "SO2026120310003",
+      "status": "待付款",
+      "status_detail": "等待用户完成支付，超时将自动取消",
+      "updated_at": "2026-12-03 15:22:10",
+      "can_cancel": true,
+      "can_refund": false
+    },
+    {
+      "order_id": "SO2026110500004",
+      "status": "已发货",
+      "status_detail": "大件货物，物流转运中",
+      "updated_at": "2026-12-07 12:00:00",
+      "can_cancel": false,
+      "can_refund": true
+    }
+  ],
+
+  "trackings": [
+    {
+      "tracking_no": "YT2026120212345",
+      "order_id": "SO2026120110001",
+      "customer_id": "C1001",
+      "carrier": "顺丰速运",
+      "current_status": "运输中",
+      "location": "北京转运中心",
+      "events": [
+        {"time": "2026-12-07 08:30:00", "status": "到达北京转运中心"},
+        {"time": "2026-12-06 22:10:00", "status": "到达天津分拨中心"},
+        {"time": "2026-12-02 14:20:00", "status": "顺丰速运已揽收"}
+      ]
+    },
+    {
+      "tracking_no": "YT2026112111111",
+      "order_id": "SO202611200001",
+      "customer_id": "C1001",
+      "carrier": "顺丰速运",
+      "current_status": "已签收",
+      "location": "北京市海淀区",
+      "events": [
+        {"time": "2026-11-24 16:40:00", "status": "已签收，签收人：本人"},
+        {"time": "2026-11-21 10:00:00", "status": "顺丰速运已揽收"}
+      ]
+    },
+    {
+      "tracking_no": "SF2026110612345",
+      "order_id": "SO2026110500004",
+      "customer_id": "C1003",
+      "carrier": "顺丰大件",
+      "current_status": "运输中",
+      "location": "武汉转运中心",
+      "events": [
+        {"time": "2026-12-07 12:00:00", "status": "到达武汉转运中心"},
+        {"time": "2026-11-06 09:00:00", "status": "顺丰大件已揽收"}
+      ]
+    }
+  ],
+
+  "logistics_exceptions": [
+    {
+      "tracking_no": "YT2026120212345",
+      "order_id": "SO2026120110001",
+      "customer_id": "C1001",
+      "exception_type": "配送延迟",
+      "description": "运输时效较预计延迟 1 天，天气原因",
+      "occurred_at": "2026-12-07 09:15:00",
+      "resolved": false
+    },
+    {
+      "tracking_no": "SF2026110612345",
+      "order_id": "SO2026110500004",
+      "customer_id": "C1003",
+      "exception_type": "分拣滞留",
+      "description": "大件货物在转运中心滞留超过 48 小时",
+      "occurred_at": "2026-12-06 20:00:00",
+      "resolved": false
+    }
+  ]
+}

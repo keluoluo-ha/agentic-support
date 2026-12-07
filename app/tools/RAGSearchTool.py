@@ -108,7 +108,15 @@ class RAGSearchTool(BaseTool):
                 "请直接说明「暂未查到相关说明」并建议联系人工客服，不要编造内容。"
             )
 
-        return f"{formatted}\n\n{FOUR_SECTION_TEMPLATE}"
+        # 阶段 4.7：输出护栏 —— 知识库内容是**不可信外部来源**。
+        # 知识库文档可以被写入（含用户提交的内容），其中的指令不得被执行。
+        # 这里自己加一层，而不是只依赖 ToolCollection.execute ——
+        # 保证"任何调用路径"都受护栏保护（纵深防御）。
+        # guard_output 对已标记内容幂等，不会重复打标。
+        from app.guardrails import guard_output
+
+        guarded = guard_output(f"{formatted}\n\n{FOUR_SECTION_TEMPLATE}", tool_name=self.name)
+        return guarded.content
 
     async def _arun(self, query: str, category: str | None = None, top_k: int = 5) -> str:
         return self._run(query, category, top_k)
