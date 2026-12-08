@@ -97,19 +97,27 @@ class HandoffTool(BaseTool):
 
 
 class ConfirmActionTool(BaseTool):
-    """写操作确认（阶段 6 接口预留，阶段 7 实现完整流程）。
+    """写操作确认（阶段 7 接入真实的 `ConfirmationService`）。
 
-    本阶段的职责边界：
+    职责边界：
 
-    - **不执行**任何写操作；
-    - 只**登记**一个"待确认动作"，并把确认请求抛给上层。
+    - **不执行**任何写操作 —— 它只申请一张确认凭据；
+    - 凭据绑定**用户 / 动作 / 对象 / 参数摘要**，有效期 5 分钟；
+    - 抛 `confirm` 事件通知前端（由上层转成 SSE）。
 
-    阶段 7 会补上 `ConfirmationService`：凭据绑定用户、动作、对象和参数摘要，
-    有效期 5 分钟，通过 SSE 的 `confirm` 事件通知用户，
-    用户在 `POST /api/ai/manus/confirm/{token}` 确认后携带凭据重新执行。
+    与业务写工具的关系
+    ------------------
+    业务写工具（`order_cancel` 等）自己就会申请凭据 —— 那是**主路径**，
+    因为它知道确切的业务参数（参数摘要是算出来的）。
 
-    现在提前把这个工具放进 Supervisor 的工具集，是为了让阶段 6 的
-    "工具集边界"先定下来 —— 阶段 7 只需替换实现，不用改装配。
+    这个工具是给**Supervisor** 用的：Supervisor 不掌握确切业务参数，
+    只有"动作 + 对象 + 给用户看的摘要"。所以它提供的是一条
+    "登记待确认动作"的通路。
+
+    **Supervisor 本身不持有业务写工具**（否则它会绕过子 Agent 直接改数据，
+    Multi-Agent 就退化成 Single-Agent）。所以这个工具申请出来的凭据
+    不直接执行任何东西 —— 真正的执行仍由业务 Agent 用**它自己算出的
+    参数摘要**走主路径。
     """
 
     name: str = "confirm_action"
@@ -129,16 +137,50 @@ class ConfirmActionTool(BaseTool):
     async def _arun(
         self, action: str = "", target: str = "", params_summary: str = "", **kwargs: Any
     ) -> str:
+        from app.agent.context import current_conversation_id, current_user_id
+
         action = (action or "").strip()
         if not action:
             return "确认失败：必须指定要确认的动作名。"
 
-        # 阶段 7 的 ConfirmationService 接入后，这里改为申请确认凭据并
-        # 抛 SSE confirm 事件。当前阶段明确告知"尚未启用"，
-        # 而不是假装确认成功。
-        logger.info("confirm_action requested action=%s target=%s", action, target)
+        user_id = current_user_id()
+        if not user_id:
+            # 没有可信身份就没法把凭据绑定到人 —— 不发"谁都能用"的凭据
+            return "确认失败：无法确认当前用户身份，请用户先登录。"
+
+        from app.ports.confirmation import get_confirmation_service
+
+        service = get_confirmation_service()
+        credential = service.request(
+            user_id=user_id,
+            action=action,
+            target=(target or "").strip(),
+            # 注意：这里**没有** params —— Supervisor 不掌握确切参数，
+            # 所以摘要为空，代表"参数待业务 Agent 补全"。
+            params=None,
+            params_summary=(params_summary or "").strip(),
+            conversation_id=current_conversation_id(),
+        )
+
+        # 抛 confirm 事件 —— 由 Agent 层转发到 SSE
+        from app.agent.context import emit_context_event
+
+        emit_context_event("confirm", {
+            "token": credential.token,
+            "action": action,
+            "target": credential.target,
+            "paramsSummary": credential.params_summary,
+            "expiresInSeconds": credential.remaining_seconds(),
+            "toolName": self.name,
+        })
+
+        logger.info(
+            "confirm_action requested action=%s target=%s user=%s token=%s",
+            action, target, user_id, credential.token[:8],
+        )
         return (
             f"待确认动作：{action}"
             + (f"（对象：{target}）" if target else "")
-            + "。当前版本尚未开放写操作确认，请转接人工客服处理。"
+            + f"。请向用户展示上述内容并请其确认（凭据 {credential.token}，"
+            + f"{credential.remaining_seconds()} 秒内有效）。"
         )

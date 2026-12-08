@@ -58,6 +58,16 @@ class BusinessAuditLog(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
     duration_ms: Mapped[float | None] = mapped_column(default=None, comment="耗时（毫秒）")
     detail_json: Mapped[str | None] = mapped_column(Text, comment="补充信息（JSON）")
+    # 阶段 7：确认凭据 ID。
+    #
+    # 任务书 7.4：「审计记录必须包含确认凭据的 ID」。
+    #
+    # 为什么单独一列而不是只放 detail_json：
+    # 审计查询里最常见的一个问题是"某张确认凭据对应了哪些操作" ——
+    # 那是**按凭据聚合**的查询，需要能索引。埋在 JSON 里就只能全表扫。
+    confirmation_token: Mapped[str | None] = mapped_column(
+        String(64), index=True, comment="确认凭据ID（写操作必填）",
+    )
     created_at: Mapped[Any] = mapped_column(
         DateTime, server_default=text("CURRENT_TIMESTAMP"), comment="创建时间"
     )
@@ -86,6 +96,7 @@ class MySQLAuditAdapter:
                         error_code=event.get("error_code"),
                         duration_ms=event.get("duration_ms"),
                         detail_json=detail_json,
+                        confirmation_token=event.get("confirmation_token"),
                     )
                 )
                 db.commit()

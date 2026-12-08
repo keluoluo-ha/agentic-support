@@ -120,6 +120,13 @@ class SupervisorAgent:
         # 追问轮数（阶段 6.5：每个子 Agent 最多 2 轮追加调用）
         self.sub_turns: dict[str, int] = {}
         # 写操作确认的登记（阶段 7 的 ConfirmationService 会消费）
+        #
+        # 这里记的是**本次执行中出现的待确认动作**，用于：
+        # 1. 观测 —— 阶段 9 的 Trace 落库要能追溯"这次会话有哪些待确认操作"；
+        # 2. 兜底 —— 计划结束时如果还有没解决的确认，明确告知用户。
+        #
+        # 凭据的**权威存储**是 `ConfirmationService`（全局），这里只是一份
+        # 便于观测的镜像 —— 不能拿它当数据源用。
         self.pending_confirmations: list[dict[str, Any]] = []
 
     # -- 模型 ---------------------------------------------------------------
@@ -376,10 +383,21 @@ class SupervisorAgent:
 
         step.result = result
         step.ended_at = time.time()
-        step.status = (
-            PlanStepStatus.DONE if result.success else PlanStepStatus.FAILED
-        )
-        if not result.success:
+        # 阶段 7：子 Agent 返回 WAITING（等待用户确认写操作）时，
+        # 步骤状态必须是 WAITING 而不是 FAILED。
+        #
+        # 标成 FAILED 会引发两个错误：
+        # 1. `plan.any_failed()` 为真 -> Supervisor 以为失败，触发"计划修订"，
+        #    重新跑一遍这个步骤 —— 而写操作的凭据是一次性的，重跑必然失败；
+        # 2. 最终整合会把"等待确认"说成"任务失败"，用户看到的是错误信息
+        #    而不是"请确认这次操作"。
+        if result.status == AgentStatus.WAITING:
+            step.status = PlanStepStatus.WAITING
+        else:
+            step.status = (
+                PlanStepStatus.DONE if result.success else PlanStepStatus.FAILED
+            )
+        if not result.success and step.status == PlanStepStatus.FAILED:
             step.error = result.error_message or result.error_code
         return result
 
@@ -508,6 +526,9 @@ class SupervisorAgent:
 
         失败的部分要**明确说明** —— 把"失败"说成"已完成"是客服场景
         最严重的错误。
+
+        **等待确认（WAITING）不算失败** —— 阶段 7 的写操作确认会让子任务
+        停在这里等用户点确认，说成"未能完成"会让用户以为出错了。
         """
         parts: list[str] = []
         for result in results:
@@ -516,6 +537,10 @@ class SupervisorAgent:
                 text = result.summary or result.answer
                 if text:
                     parts.append(f"【{name}】{text}")
+            elif result.status == AgentStatus.WAITING:
+                parts.append(
+                    f"【{name}】该操作需要您确认后才能继续，请在上方确认或取消本次操作。"
+                )
             else:
                 reason = result.error_message or result.error_code or "未知原因"
                 parts.append(f"【{name}】该部分未能完成：{reason}")
@@ -534,6 +559,12 @@ class SupervisorAgent:
             if result.success:
                 content = result.summary or result.answer or "（无内容）"
                 lines.append(f"[{name}] 成功：{content}")
+            elif result.status == AgentStatus.WAITING:
+                # 等待确认 —— 不是失败，别让模型把它说成失败
+                lines.append(
+                    f"[{name}] 等待用户确认：该操作尚未执行，"
+                    "请告知用户需要确认后才会继续，不要说成失败。"
+                )
             else:
                 reason = result.error_message or result.error_code or "未知原因"
                 lines.append(f"[{name}] 失败：{reason}")
@@ -684,6 +715,17 @@ class SupervisorAgent:
         # 必须在 execute_plan **之前**装上 —— 子 Agent 是 execute_plan 里跑的。
         def _child_event_emitter(event_type: str, payload: dict[str, Any]) -> None:
             """子 Agent 冒泡上来的事件（同步回调 -> 塞进队列）。"""
+            if event_type == "confirm":
+                # 阶段 7：Supervisor **持有**待确认动作（任务书 7.3
+                # 「Multi 模式下由 Supervisor 持有并传递凭据」）。
+                # 凭据本身在 ConfirmationService 里，这里记一份镜像用于观测。
+                self.pending_confirmations.append({
+                    "token": payload.get("token"),
+                    "action": payload.get("action"),
+                    "target": payload.get("target"),
+                    "paramsSummary": payload.get("paramsSummary"),
+                    "agent": payload.get("agent"),
+                })
             queue.put_nowait({"type": event_type, "data": payload})
 
         with event_emitter(_child_event_emitter):

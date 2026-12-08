@@ -20,7 +20,7 @@
 | **SSE 推送 `confirm` 事件** | ✅ `event: confirm` |
 | **`POST /api/ai/manus/confirm/{token}`** | ✅ 确认后携带凭据重新执行 |
 
-**测试**：775 passed, 0 failed, 8 skipped（新增 47 条）
+**测试**：791 passed, 0 failed, 8 skipped（新增 63 条）
 
 ---
 
@@ -295,6 +295,86 @@ tests/test_confirm_api.py           8 条  确认接口
 3. **`_require_valid` 对 PENDING 凭据抛 `NOT_FOUND`** —— 错误码语义不对
    （凭据存在，只是没确认）。
 
+### 代码走查后补修的四个缺口
+
+主体实现完成后做了一次全链路走查（对照阶段 8/9/10 的依赖项），
+发现四个**会让"写操作确认"在真实链路里失效**的缺口。四个都不是
+"功能没做"，而是"做了但接不上"——单测全绿，但端到端跑不通。
+
+#### 缺口 1：子 Agent 返回 WAITING 被当成 FAILED
+
+`Supervisor._execute_step` 里是 `DONE if result.success else FAILED`。
+子 Agent 因为等待用户确认而返回 `AgentStatus.WAITING` 时，`success`
+是 False —— 于是步骤被标成 **FAILED**，引发两个错误：
+
+1. `plan.any_failed()` 为真 -> 触发**计划修订**，重跑这个步骤。
+   而写操作的凭据是**一次性**的，重跑必然因"凭据已被使用"被拒 ——
+   用户确认了，结果系统告诉他"失败了"。
+2. 最终整合把"等待确认"说成"该部分未能完成" —— 用户以为出错了。
+
+修法：`WAITING` -> `PlanStepStatus.WAITING`（这个枚举阶段 5 就预留了，
+注释里明确写了"阶段 7 的写操作确认会让计划停在半路"）。
+
+同时修了整合层：`_concatenate` 与 `_synthesize_prompt` 都把 WAITING
+渲染成"需要您确认"，而不是"未能完成"。
+
+#### 缺口 2：检查点会绕过写操作
+
+`Harness.execute_tool` 的检查点机制：命中同参数指纹就**直接复用结果**
+不重复执行。对只读工具这是对的（省一次查询）。对写操作是错的：
+
+- 续跑时模型会重新发起同一个写操作，带的是**新申请**的凭据，
+  但参数相同 -> 指纹相同 -> 命中旧检查点 -> **新凭据被白白消耗**，
+  写操作却没执行；
+- 更糟的是复用等于**跳过凭据校验** —— 一个已消费（甚至已过期）
+  的凭据会被当成"执行成功"。
+
+修法：写操作（`requires_confirmation=True` 或 `read_only=False`）
+**永远真跑**。凭据校验是它唯一的闸门，不能被优化掉。
+
+#### 缺口 3：`confirm_action` 还是占位
+
+阶段 6 留的 `ConfirmActionTool` 一直返回"当前版本尚未开放写操作确认"。
+Supervisor 拿不到确认请求 —— 任务书 7.3 要求"Multi 模式下由 Supervisor
+持有并传递凭据"，这条没兑现。
+
+修法：接上真实的 `ConfirmationService`，申请凭据 + 抛 `confirm` 事件。
+
+保持 Supervisor **不持有业务写工具**（否则它会绕过子 Agent 直接改数据，
+Multi-Agent 就退化成 Single-Agent）。Supervisor 的 `confirm_action`
+申请的是"动作 + 对象 + 摘要"级凭据（参数待业务 Agent 补全），
+真正的执行仍由业务 Agent 用**自己算出的参数摘要**走主路径 ——
+这样参数摘要始终由知道确切参数的一方算出。
+
+#### 缺口 4：审计里的凭据 ID 没法查
+
+`confirmation_token` 只存在于 `detail_json` 里。审计最常见的查询是
+"某张凭据对应了哪些操作" —— 那是**按凭据聚合**，需要索引。
+埋在 JSON 里只能全表扫。
+
+修法：`business_audit_log` 加 `confirmation_token` 独立列（带索引）
++ 迁移脚本 `scripts/migration_s7_write_confirmation.sql`。
+
+### 补修的测试
+
+```
+tests/test_stage7_gaps.py   16 条  WAITING 语义 / 检查点绕过 / confirm_action / 审计列
+```
+
+关键不变量：
+
+| 不变量 | 测试 |
+|---|---|
+| WAITING 不被当成 FAILED | `test_waiting_result_maps_to_waiting_step_status` |
+| WAITING 不触发计划修订 | `test_waiting_step_does_not_trigger_plan_revision` |
+| 等待确认不说成"未能完成" | `test_concatenation_does_not_call_waiting_a_failure` |
+| **写操作绕过检查点** | `test_write_tool_ignores_checkpoint` |
+| 只读工具仍复用检查点 | `test_read_tool_still_reuses_checkpoint` |
+| `confirm_action` 真的申请凭据 | `test_requests_real_credential` |
+| `confirm_action` 抛 confirm 事件 | `test_emits_confirm_event` |
+| Supervisor 持有待确认动作 | `test_supervisor_records_pending_confirmations` |
+| 审计顶层带 `confirmation_token` | `test_audit_event_carries_confirmation_token` |
+
 ---
 
 ## 四、已知边界（留给后续阶段）
@@ -308,6 +388,16 @@ tests/test_confirm_api.py           8 条  确认接口
 4. **地址明文出现在工具入参里** —— 模型能看到用户新地址。
    这是必要的（模型要理解用户说什么），但要注意不要把它写进
    非脱敏的日志。已确保 Port 返回时掩码。
-5. **`ConfirmActionTool`（Supervisor 的）仍是占位** —— 阶段 6 留下的
-   「尚未开放」。现在写操作确认由业务 Agent 自己走
-   `ConfirmationService`，Supervisor 层的 `confirm_action` 暂未接入。
+5. **`ConfirmActionTool`（Supervisor 的）已接入** —— 阶段 6 留下的
+   「尚未开放」已替换为真实的 `ConfirmationService` 调用。
+   注意它与业务写工具的**主路径**分工不同：Supervisor 申请的是
+   「动作 + 对象 + 摘要」级凭据（参数未知），业务 Agent 走的是
+   「动作 + 对象 + 精确参数摘要」级凭据。执行永远由业务 Agent 做 ——
+   Supervisor 不持有业务写工具。
+6. **`pending_confirmations` 只是镜像** —— Supervisor 上的这个列表用于
+   观测与 Trace，凭据的权威存储是 `ConfirmationService`。
+   两者分离是刻意的：Supervisor 进程重启时凭据不会跟着丢（凭据在
+   `ConfirmationService` 里），但观测列表会丢。
+7. **子 Agent 的 WAITING 会阻塞整条计划** —— 阶段 9 要求"并行子任务中
+   有需要确认的，暂停整个计划等待确认"，当前实现是单步等待，
+   并行场景下的整体暂停留给阶段 9。

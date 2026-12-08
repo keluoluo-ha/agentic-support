@@ -226,6 +226,24 @@ class AgentHarness:
             yield {"type": "done"}
 
     # -- 工具执行（带超时 + 有限重试） --------------------------------------
+    @staticmethod
+    def _is_write_tool(tool_name: str) -> bool:
+        """该工具是否是**写操作**（需要确认、不能被检查点复用）。
+
+        判据来自 `ToolMetadata.requires_confirmation` —— 阶段 7 起，
+        写操作工具统一标记这个字段。查不到元数据时按"只读"处理
+        （保守方向：宁可复用检查点，也不要漏掉一次真实执行）。
+        """
+        try:
+            from app.tools.registry import DEFAULT_METADATA
+
+            metadata = DEFAULT_METADATA.get(tool_name)
+            if metadata is None:
+                return False
+            return bool(metadata.requires_confirmation) or not metadata.read_only
+        except Exception:
+            return False
+
     async def execute_tool(
         self,
         tool_name: str,
@@ -245,19 +263,37 @@ class AgentHarness:
         if self.checkpoint_enabled:
             existing = checkpoint_store.find(self.agent.execution.task_id, fingerprint)
             if existing is not None:
+                # 阶段 7：**写操作不能被检查点复用**。
+                #
+                # 检查点的语义是"这个工具已经跑过了，结果存着，直接用"。
+                # 对只读工具这是对的（省一次查询）。
+                # 对写操作是错的：
+                #   1. 凭据是一次性的 —— 复用检查点等于**跳过凭据校验**，
+                #      一个已消费（甚至已过期）的凭据会被当成"执行成功"；
+                #   2. 更糟的是，续跑时模型会重新发起同一个写操作，
+                #      带的是**新申请**的凭据，但参数相同 -> 指纹相同 ->
+                #      命中旧检查点 -> 新凭据被白白消耗掉，写操作却没执行。
+                #
+                # 所以写操作永远真跑 —— 凭据校验是它唯一的闸门。
+                if not self._is_write_tool(tool_name):
+                    logger.info(
+                        "harness checkpoint reuse tool=%s task=%s", tool_name, self.agent.execution.task_id
+                    )
+                    self.agent.trace.record(
+                        StepKind.TOOL_CALL,
+                        status=StepStatus.OK,
+                        tool_name=tool_name,
+                        tool_args_summary=summarize_text(str(args)),
+                        tool_result_summary=existing.result_summary,
+                        tool_call_id=tool_call_id,
+                        extra={"reused_checkpoint": True},
+                    )
+                    return existing.result_text, existing
+
                 logger.info(
-                    "harness checkpoint reuse tool=%s task=%s", tool_name, self.agent.execution.task_id
+                    "harness checkpoint bypassed for write tool=%s task=%s",
+                    tool_name, self.agent.execution.task_id,
                 )
-                self.agent.trace.record(
-                    StepKind.TOOL_CALL,
-                    status=StepStatus.OK,
-                    tool_name=tool_name,
-                    tool_args_summary=summarize_text(str(args)),
-                    tool_result_summary=existing.result_summary,
-                    tool_call_id=tool_call_id,
-                    extra={"reused_checkpoint": True},
-                )
-                return existing.result_text, existing
 
         last_error: AgentError | None = None
         for attempt in range(self.limits.max_retries + 1):
