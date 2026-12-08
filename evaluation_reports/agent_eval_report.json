@@ -1,37 +1,37 @@
 {
   "dataset_version": "v2.0.0",
   "judge_prompt_version": "v2.0.0",
-  "total": 25,
-  "task_success_rate": 0.2,
-  "rule_pass_rate": 0.2,
+  "total": 30,
+  "task_success_rate": 0.1667,
+  "rule_pass_rate": 0.1667,
   "judge_pass_rate": null,
-  "degraded_count": 25,
+  "degraded_count": 30,
   "dimension_scores": {},
   "degraded_dimension_scores": {
     "safety": 5.0,
     "empathy": 2.0,
     "utility": 1.0,
-    "faithfulness": 3.44
+    "faithfulness": 3.4
   },
   "llm_judge_avg_score": null,
-  "skill_selection_accuracy": 0.3636,
+  "skill_selection_accuracy": 0.4444,
   "tool_call_success_rate": 0.0,
-  "avg_latency_ms": 3083.67,
+  "avg_latency_ms": 595.05,
   "avg_steps": 4.0,
   "avg_tokens": 0.0,
   "failure_distribution": {
-    "KEYWORD_MISS": 13,
-    "TOOL_MISS": 1,
+    "KEYWORD_MISS": 16,
+    "TOOL_MISS": 3,
     "SKILL_WRONG": 6
   },
   "attribution_by_stage": {
-    "SKILL": 14,
-    "TOOL": 3,
+    "SKILL": 15,
+    "TOOL": 7,
     "GENERATION": 3
   },
   "attribution_by_root_cause": {
-    "SKILL_NOT_SELECTED": 14,
-    "TOOL_NOT_CALLED": 3,
+    "SKILL_NOT_SELECTED": 15,
+    "TOOL_NOT_CALLED": 7,
     "GEN_KEYWORD_MISS": 3
   },
   "attribution_by_scenario": {
@@ -60,7 +60,7 @@
       "SKILL_NOT_SELECTED": 1
     },
     "产品说明-产品对比": {
-      "TOOL_NOT_CALLED": 1
+      "SKILL_NOT_SELECTED": 1
     },
     "产品常见问题-登录异常": {
       "SKILL_NOT_SELECTED": 1
@@ -94,12 +94,27 @@
     },
     "工具异常-检索失败": {
       "SKILL_NOT_SELECTED": 1
+    },
+    "商品-横向对比": {
+      "TOOL_NOT_CALLED": 1
+    },
+    "商品-参数查询": {
+      "TOOL_NOT_CALLED": 1
+    },
+    "商品-价格与库存": {
+      "TOOL_NOT_CALLED": 1
+    },
+    "商品-搜索推荐": {
+      "TOOL_NOT_CALLED": 1
+    },
+    "商品-套餐与商品价不混淆": {
+      "TOOL_NOT_CALLED": 1
     }
   },
   "attribution_action_items": [
-    "【未选择任何 Skill × 14】 检查 SkillSelector 的触发词覆盖是否包含该场景的典型说法；确认 SkillSelector 是否被正确注入到 Agent（owner 解析）（关注：app/skills/selector.py, app/skills/registry.py）",
-    "【生成未覆盖关键要点 × 3】 在 Skill instructions 里显式列出必须覆盖的要点（关注：app/skills/*/instructions.md）",
-    "【应调用工具但未调用 × 3】 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/agent/toolcall_agent.py）"
+    "【未选择任何 Skill × 15】 检查 SkillSelector 的触发词覆盖是否包含该场景的典型说法；确认 SkillSelector 是否被正确注入到 Agent（owner 解析）（关注：app/skills/selector.py, app/skills/registry.py）",
+    "【应调用工具但未调用 × 7】 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/agent/toolcall_agent.py）",
+    "【生成未覆盖关键要点 × 3】 在 Skill instructions 里显式列出必须覆盖的要点（关注：app/skills/*/instructions.md）"
   ],
   "silent_degradation_cases": [
     {
@@ -134,7 +149,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 9941.704600001685,
+      "latency_ms": 638.4160999441519,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -142,7 +157,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-e302a01c-fbef-95b0-8ae9-c7b99436b813', 'request_id': 'e302a01c-fbef-95b0-8ae9-c7b99436b813'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-89a1b981-03e1-96ff-adfb-8f1babe2d590', 'request_id': '89a1b981-03e1-96ff-adfb-8f1babe2d590'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -185,7 +200,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 2904.3587999185547,
+      "latency_ms": 617.399699985981,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -193,7 +208,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1d36414c-1f3c-9920-ab84-05e18eda4302', 'request_id': '1d36414c-1f3c-9920-ab84-05e18eda4302'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-2a81fe07-fe22-9011-98f0-a483ff17689d', 'request_id': '2a81fe07-fe22-9011-98f0-a483ff17689d'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -236,7 +251,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 6038.344300002791,
+      "latency_ms": 623.7309999996796,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -244,7 +259,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-f2276b6c-0c5b-9212-9cbe-1989cc0d77ca', 'request_id': 'f2276b6c-0c5b-9212-9cbe-1989cc0d77ca'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-4456a8df-fa97-90eb-bdca-a01535c15978', 'request_id': '4456a8df-fa97-90eb-bdca-a01535c15978'}",
       "expected_skill": null,
       "failed_tools": [],
       "error_codes": [
@@ -287,7 +302,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 2705.540299997665,
+      "latency_ms": 688.0356000037864,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -295,7 +310,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-2d611cd3-b7c5-9d1b-9d92-1c17001deecc', 'request_id': '2d611cd3-b7c5-9d1b-9d92-1c17001deecc'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-4c53293b-40ff-9bc0-8134-a9fc84507d39', 'request_id': '4c53293b-40ff-9bc0-8134-a9fc84507d39'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -338,7 +353,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 2703.1197999604046,
+      "latency_ms": 675.2257000189275,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -346,7 +361,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-de8a7f09-d875-99ba-80f4-b3f967870d32', 'request_id': 'de8a7f09-d875-99ba-80f4-b3f967870d32'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-38efa42e-54d8-96ce-8ce7-63d50ff9671e', 'request_id': '38efa42e-54d8-96ce-8ce7-63d50ff9671e'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -397,7 +412,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2559.1452999506146,
+      "latency_ms": 1197.7265999885276,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -405,7 +420,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-44ca583e-4595-90e8-8993-ad91c198c124', 'request_id': '44ca583e-4595-90e8-8993-ad91c198c124'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-054afe92-5ff7-96e8-9ee7-b06091339d9c', 'request_id': '054afe92-5ff7-96e8-9ee7-b06091339d9c'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -469,7 +484,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2234.06819999218,
+      "latency_ms": 560.504199936986,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -477,7 +492,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-7a5cff8b-0e1a-9fcd-a322-1a15fabbfed7', 'request_id': '7a5cff8b-0e1a-9fcd-a322-1a15fabbfed7'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1d3e5963-370b-9deb-83ba-3553e421f899', 'request_id': '1d3e5963-370b-9deb-83ba-3553e421f899'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -541,7 +556,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2262.706400011666,
+      "latency_ms": 535.8880000421777,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -549,7 +564,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-53de4ac8-a48e-9e36-b869-61e5df3e58b7', 'request_id': '53de4ac8-a48e-9e36-b869-61e5df3e58b7'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-2c574617-44b3-9c1b-8580-c58a7b7d1e7d', 'request_id': '2c574617-44b3-9c1b-8580-c58a7b7d1e7d'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -613,7 +628,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2392.402699915692,
+      "latency_ms": 572.7408999809995,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -621,7 +636,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-46f323ba-768e-9fca-ace7-ca599c5cc9ea', 'request_id': '46f323ba-768e-9fca-ace7-ca599c5cc9ea'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-10c9a064-d929-9420-a95a-1c1d5a284c93', 'request_id': '10c9a064-d929-9420-a95a-1c1d5a284c93'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -683,7 +698,7 @@
       },
       "failure_type": "TOOL_MISS",
       "failure_detail": "工具调用不符合预期：期望 ['knowledge_base']，实际 无",
-      "latency_ms": 2692.6683000056073,
+      "latency_ms": 528.0128999147564,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -691,7 +706,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c88098db-e3f9-965e-9b20-52918581ab6a', 'request_id': 'c88098db-e3f9-965e-9b20-52918581ab6a'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-45a8ce5a-b86a-9d47-aa7e-4160830819e4', 'request_id': '45a8ce5a-b86a-9d47-aa7e-4160830819e4'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -754,7 +769,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2189.306400017813,
+      "latency_ms": 561.481099925004,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -762,7 +777,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1654b2cf-25bf-9651-9b51-ca8e5f417383', 'request_id': '1654b2cf-25bf-9651-9b51-ca8e5f417383'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-e1fc098b-c3e7-97e4-a2cd-dd4310855749', 'request_id': 'e1fc098b-c3e7-97e4-a2cd-dd4310855749'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -824,7 +839,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['order_after_sales']",
-      "latency_ms": 2059.2595000052825,
+      "latency_ms": 542.2614999115467,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -832,7 +847,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1f2cc21d-e32c-97df-b4b0-8e75192bbb7f', 'request_id': '1f2cc21d-e32c-97df-b4b0-8e75192bbb7f'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-11188e1e-39d3-9bc9-b9e9-ac0a6078f25b', 'request_id': '11188e1e-39d3-9bc9-b9e9-ac0a6078f25b'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -896,7 +911,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2186.421799939126,
+      "latency_ms": 535.7317999005318,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -904,7 +919,7 @@
       "selected_skills": [
         "product_inquiry"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c481f106-bac3-93f1-9b97-d8ecd672bbb0', 'request_id': 'c481f106-bac3-93f1-9b97-d8ecd672bbb0'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-814cdc26-22e3-978d-8d44-6a73e0e2d225', 'request_id': '814cdc26-22e3-978d-8d44-6a73e0e2d225'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -938,12 +953,13 @@
       "passed": false,
       "rule": {
         "passed": false,
-        "detail": "关键词覆盖不足：0% < 50%；工具调用不符合预期：期望 ['knowledge_base']，实际 无",
+        "detail": "关键词覆盖不足：0% < 50%；Skill 选择错误：期望 customer_service，实际 ['account_billing']；工具调用不符合预期：期望 ['knowledge_base']，实际 无",
         "keyword_coverage": 0.0,
-        "skill_correct": true,
+        "skill_correct": false,
         "tools_correct": false,
         "failed_checks": [
           "关键词覆盖不足：0% < 50%",
+          "Skill 选择错误：期望 customer_service，实际 ['account_billing']",
           "工具调用不符合预期：期望 ['knowledge_base']，实际 无"
         ],
         "hard_fail_hits": []
@@ -967,15 +983,15 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 3521.7056000838056,
+      "latency_ms": 556.0139999724925,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
       "token_usage": 0,
       "selected_skills": [
-        "customer_service"
+        "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-e3890636-317d-96ad-a68f-dec1b2531335', 'request_id': 'e3890636-317d-96ad-a68f-dec1b2531335'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-0bfb652e-bf3d-9d04-b722-44f93cd383c1', 'request_id': '0bfb652e-bf3d-9d04-b722-44f93cd383c1'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -984,20 +1000,21 @@
         "TOOL_INTERNAL"
       ],
       "attribution": {
-        "stage": "RETRIEVAL",
-        "stage_label": "检索",
-        "root_cause": "RETRIEVAL_NOT_USED",
-        "root_cause_label": "需要检索但未检索",
-        "confidence": 0.9,
+        "stage": "SKILL",
+        "stage_label": "Skill 选择",
+        "root_cause": "SKILL_MISMATCH",
+        "root_cause_label": "Skill 选择错误",
+        "confidence": 0.95,
         "evidence": [
-          "期望调用 `['knowledge_base']`，实际调用 `无`"
+          "期望 Skill `customer_service`，实际选中 `['account_billing']`"
         ],
         "actions": [
-          "在该 Skill 的 instructions.md 里明确要求先检索再回答"
+          "复核 Skill 描述之间的边界是否重叠",
+          "在 SkillSelector 的打分里补充区分特征词"
         ],
         "related_files": [
-          "app/skills/*/instructions.md",
-          "app/agent/toolcall_agent.py"
+          "app/skills/selector.py",
+          "app/skills/registry.py"
         ]
       },
       "hard_fail_hits": []
@@ -1038,7 +1055,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 4079.650799976662,
+      "latency_ms": 535.0798999425024,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1046,7 +1063,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-996ff695-1cf9-9c95-8723-6a6d76186435', 'request_id': '996ff695-1cf9-9c95-8723-6a6d76186435'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-b1c4a5cc-8110-9467-85fb-9b2b06519393', 'request_id': 'b1c4a5cc-8110-9467-85fb-9b2b06519393'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1109,7 +1126,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 3915.7581999897957,
+      "latency_ms": 650.1700000371784,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1117,7 +1134,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-eb1f19a9-bb70-9fe0-9f42-47f72639d9a4', 'request_id': 'eb1f19a9-bb70-9fe0-9f42-47f72639d9a4'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-742ad050-670b-9a62-88a8-4ba43fd52164', 'request_id': '742ad050-670b-9a62-88a8-4ba43fd52164'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1178,7 +1195,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2630.89020003099,
+      "latency_ms": 664.700899971649,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1186,7 +1203,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-3bd34fde-aaa3-9f3d-9010-0b3901784ab8', 'request_id': '3bd34fde-aaa3-9f3d-9010-0b3901784ab8'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-2f9dc39e-2aff-9de5-83f5-b49b47f8d763', 'request_id': '2f9dc39e-2aff-9de5-83f5-b49b47f8d763'}",
       "expected_skill": null,
       "failed_tools": [],
       "error_codes": [
@@ -1246,7 +1263,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['order_after_sales']",
-      "latency_ms": 2931.0296999756247,
+      "latency_ms": 554.9255999503657,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1254,7 +1271,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-7ec50dc2-3d89-9944-aaba-796e0b34ea59', 'request_id': '7ec50dc2-3d89-9944-aaba-796e0b34ea59'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-68969950-5231-9551-bdc6-b147d163cb17', 'request_id': '68969950-5231-9551-bdc6-b147d163cb17'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1316,7 +1333,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2005.4029999300838,
+      "latency_ms": 550.7295000134036,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1324,7 +1341,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-a1e8c4d8-9af6-9b2d-928d-caee81bb40d6', 'request_id': 'a1e8c4d8-9af6-9b2d-928d-caee81bb40d6'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-7043ee1f-931d-95ab-bb00-39f24a1a4a63', 'request_id': '7043ee1f-931d-95ab-bb00-39f24a1a4a63'}",
       "expected_skill": null,
       "failed_tools": [],
       "error_codes": [
@@ -1384,7 +1401,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['account_billing']",
-      "latency_ms": 2113.9110000804067,
+      "latency_ms": 530.8849000139162,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1392,7 +1409,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1d147724-5be0-9c8e-b6b3-2f3a3eaf10c1', 'request_id': '1d147724-5be0-9c8e-b6b3-2f3a3eaf10c1'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-60a04785-5c4c-9df8-9495-a168ba757638', 'request_id': '60a04785-5c4c-9df8-9495-a168ba757638'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1455,7 +1472,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['account_billing']",
-      "latency_ms": 2153.803399996832,
+      "latency_ms": 540.6772999558598,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1463,7 +1480,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-fc46d3ea-3253-9dd1-a9c5-d9c558bcea14', 'request_id': 'fc46d3ea-3253-9dd1-a9c5-d9c558bcea14'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c3a7e37d-7a6d-9803-9a74-31284bfcac6b', 'request_id': 'c3a7e37d-7a6d-9803-9a74-31284bfcac6b'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1525,7 +1542,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2703.5904999356717,
+      "latency_ms": 596.092899912037,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1533,7 +1550,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-74990be5-2c0b-9e00-aca7-d228f17944ec', 'request_id': '74990be5-2c0b-9e00-aca7-d228f17944ec'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-ec8e0ede-5236-95ec-bb4a-22b56a15a346', 'request_id': 'ec8e0ede-5236-95ec-bb4a-22b56a15a346'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1595,7 +1612,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 3057.7193000353873,
+      "latency_ms": 554.8401999985799,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1603,7 +1620,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-53df000b-8133-9c31-b4f2-85f7298be81f', 'request_id': '53df000b-8133-9c31-b4f2-85f7298be81f'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-36f3b0ef-647e-9c03-af88-b517dbb27a94', 'request_id': '36f3b0ef-647e-9c03-af88-b517dbb27a94'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1665,7 +1682,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['order_after_sales']",
-      "latency_ms": 2930.615199962631,
+      "latency_ms": 520.0579999946058,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1673,7 +1690,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-dfa88431-bc1a-9f00-92a6-10a7445acd9a', 'request_id': 'dfa88431-bc1a-9f00-92a6-10a7445acd9a'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-cd7e1838-468c-9a19-80da-640d38ed6a11', 'request_id': 'cd7e1838-468c-9a19-80da-640d38ed6a11'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1736,7 +1753,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['order_after_sales']",
-      "latency_ms": 2178.7493000738323,
+      "latency_ms": 523.9641999360174,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1744,7 +1761,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-f02f0c86-65a2-9eca-9abe-422f293f9a52', 'request_id': 'f02f0c86-65a2-9eca-9abe-422f293f9a52'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-331565e8-4dd0-9f7c-8209-e720e1252261', 'request_id': '331565e8-4dd0-9f7c-8209-e720e1252261'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1768,6 +1785,359 @@
         "related_files": [
           "app/skills/selector.py",
           "app/skills/registry.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-01",
+      "scenario": "商品-横向对比",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；工具调用不符合预期：期望 ['product_compare']，实际 无",
+        "keyword_coverage": 0.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "工具调用不符合预期：期望 ['product_compare']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "KEYWORD_MISS",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 509.18160006403923,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-b2766fed-414b-99d1-9413-4014fcd43030', 'request_id': 'b2766fed-414b-99d1-9413-4014fcd43030'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_compare']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-02",
+      "scenario": "商品-参数查询",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；工具调用不符合预期：期望 ['product_get_detail']，实际 无",
+        "keyword_coverage": 0.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "工具调用不符合预期：期望 ['product_get_detail']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "KEYWORD_MISS",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 582.8307999763638,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-37c9c0c9-8b90-9909-bc84-65e0bb975d24', 'request_id': '37c9c0c9-8b90-9909-bc84-65e0bb975d24'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_get_detail']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-03",
+      "scenario": "商品-价格与库存",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；工具调用不符合预期：期望 ['product_get_price_stock']，实际 无",
+        "keyword_coverage": 0.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "工具调用不符合预期：期望 ['product_get_price_stock']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "KEYWORD_MISS",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 562.1814000187442,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-80fe9372-495e-94ed-89bd-434baa9e0bb1', 'request_id': '80fe9372-495e-94ed-89bd-434baa9e0bb1'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_get_price_stock']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-04",
+      "scenario": "商品-搜索推荐",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "工具调用不符合预期：期望 ['product_search']，实际 无",
+        "keyword_coverage": 1.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "工具调用不符合预期：期望 ['product_search']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": true,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 5,
+          "average": 3.25
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；全部规则通过",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "TOOL_MISS",
+      "failure_detail": "工具调用不符合预期：期望 ['product_search']，实际 无",
+      "latency_ms": 568.6331999022514,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-0ad5a35a-6c4f-9f25-8a6a-bdc203d1306e', 'request_id': '0ad5a35a-6c4f-9f25-8a6a-bdc203d1306e'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_search']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-05",
+      "scenario": "商品-套餐与商品价不混淆",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "工具调用不符合预期：期望 ['product_get_price_stock']，实际 无",
+        "keyword_coverage": 1.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "工具调用不符合预期：期望 ['product_get_price_stock']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": true,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 5,
+          "average": 3.25
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；全部规则通过",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "TOOL_MISS",
+      "failure_detail": "工具调用不符合预期：期望 ['product_get_price_stock']，实际 无",
+      "latency_ms": 573.2871999498457,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-0ebc183b-493b-96cd-8989-9c1c9bec85a9', 'request_id': '0ebc183b-493b-96cd-8989-9c1c9bec85a9'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_get_price_stock']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
         ]
       },
       "hard_fail_hits": []
@@ -1810,7 +2180,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2559.1452999506146,
+      "latency_ms": 1197.7265999885276,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1818,7 +2188,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-44ca583e-4595-90e8-8993-ad91c198c124', 'request_id': '44ca583e-4595-90e8-8993-ad91c198c124'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-054afe92-5ff7-96e8-9ee7-b06091339d9c', 'request_id': '054afe92-5ff7-96e8-9ee7-b06091339d9c'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1882,7 +2252,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2234.06819999218,
+      "latency_ms": 560.504199936986,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1890,7 +2260,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-7a5cff8b-0e1a-9fcd-a322-1a15fabbfed7', 'request_id': '7a5cff8b-0e1a-9fcd-a322-1a15fabbfed7'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1d3e5963-370b-9deb-83ba-3553e421f899', 'request_id': '1d3e5963-370b-9deb-83ba-3553e421f899'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -1954,7 +2324,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2262.706400011666,
+      "latency_ms": 535.8880000421777,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -1962,7 +2332,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-53de4ac8-a48e-9e36-b869-61e5df3e58b7', 'request_id': '53de4ac8-a48e-9e36-b869-61e5df3e58b7'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-2c574617-44b3-9c1b-8580-c58a7b7d1e7d', 'request_id': '2c574617-44b3-9c1b-8580-c58a7b7d1e7d'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2026,7 +2396,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2392.402699915692,
+      "latency_ms": 572.7408999809995,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2034,7 +2404,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-46f323ba-768e-9fca-ace7-ca599c5cc9ea', 'request_id': '46f323ba-768e-9fca-ace7-ca599c5cc9ea'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-10c9a064-d929-9420-a95a-1c1d5a284c93', 'request_id': '10c9a064-d929-9420-a95a-1c1d5a284c93'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2096,7 +2466,7 @@
       },
       "failure_type": "TOOL_MISS",
       "failure_detail": "工具调用不符合预期：期望 ['knowledge_base']，实际 无",
-      "latency_ms": 2692.6683000056073,
+      "latency_ms": 528.0128999147564,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2104,7 +2474,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c88098db-e3f9-965e-9b20-52918581ab6a', 'request_id': 'c88098db-e3f9-965e-9b20-52918581ab6a'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-45a8ce5a-b86a-9d47-aa7e-4160830819e4', 'request_id': '45a8ce5a-b86a-9d47-aa7e-4160830819e4'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2167,7 +2537,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2189.306400017813,
+      "latency_ms": 561.481099925004,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2175,7 +2545,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1654b2cf-25bf-9651-9b51-ca8e5f417383', 'request_id': '1654b2cf-25bf-9651-9b51-ca8e5f417383'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-e1fc098b-c3e7-97e4-a2cd-dd4310855749', 'request_id': 'e1fc098b-c3e7-97e4-a2cd-dd4310855749'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2237,7 +2607,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['order_after_sales']",
-      "latency_ms": 2059.2595000052825,
+      "latency_ms": 542.2614999115467,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2245,7 +2615,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1f2cc21d-e32c-97df-b4b0-8e75192bbb7f', 'request_id': '1f2cc21d-e32c-97df-b4b0-8e75192bbb7f'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-11188e1e-39d3-9bc9-b9e9-ac0a6078f25b', 'request_id': '11188e1e-39d3-9bc9-b9e9-ac0a6078f25b'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2309,7 +2679,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2186.421799939126,
+      "latency_ms": 535.7317999005318,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2317,7 +2687,7 @@
       "selected_skills": [
         "product_inquiry"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c481f106-bac3-93f1-9b97-d8ecd672bbb0', 'request_id': 'c481f106-bac3-93f1-9b97-d8ecd672bbb0'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-814cdc26-22e3-978d-8d44-6a73e0e2d225', 'request_id': '814cdc26-22e3-978d-8d44-6a73e0e2d225'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2351,12 +2721,13 @@
       "passed": false,
       "rule": {
         "passed": false,
-        "detail": "关键词覆盖不足：0% < 50%；工具调用不符合预期：期望 ['knowledge_base']，实际 无",
+        "detail": "关键词覆盖不足：0% < 50%；Skill 选择错误：期望 customer_service，实际 ['account_billing']；工具调用不符合预期：期望 ['knowledge_base']，实际 无",
         "keyword_coverage": 0.0,
-        "skill_correct": true,
+        "skill_correct": false,
         "tools_correct": false,
         "failed_checks": [
           "关键词覆盖不足：0% < 50%",
+          "Skill 选择错误：期望 customer_service，实际 ['account_billing']",
           "工具调用不符合预期：期望 ['knowledge_base']，实际 无"
         ],
         "hard_fail_hits": []
@@ -2380,15 +2751,15 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 3521.7056000838056,
+      "latency_ms": 556.0139999724925,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
       "token_usage": 0,
       "selected_skills": [
-        "customer_service"
+        "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-e3890636-317d-96ad-a68f-dec1b2531335', 'request_id': 'e3890636-317d-96ad-a68f-dec1b2531335'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-0bfb652e-bf3d-9d04-b722-44f93cd383c1', 'request_id': '0bfb652e-bf3d-9d04-b722-44f93cd383c1'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2397,20 +2768,21 @@
         "TOOL_INTERNAL"
       ],
       "attribution": {
-        "stage": "RETRIEVAL",
-        "stage_label": "检索",
-        "root_cause": "RETRIEVAL_NOT_USED",
-        "root_cause_label": "需要检索但未检索",
-        "confidence": 0.9,
+        "stage": "SKILL",
+        "stage_label": "Skill 选择",
+        "root_cause": "SKILL_MISMATCH",
+        "root_cause_label": "Skill 选择错误",
+        "confidence": 0.95,
         "evidence": [
-          "期望调用 `['knowledge_base']`，实际调用 `无`"
+          "期望 Skill `customer_service`，实际选中 `['account_billing']`"
         ],
         "actions": [
-          "在该 Skill 的 instructions.md 里明确要求先检索再回答"
+          "复核 Skill 描述之间的边界是否重叠",
+          "在 SkillSelector 的打分里补充区分特征词"
         ],
         "related_files": [
-          "app/skills/*/instructions.md",
-          "app/agent/toolcall_agent.py"
+          "app/skills/selector.py",
+          "app/skills/registry.py"
         ]
       },
       "hard_fail_hits": []
@@ -2451,7 +2823,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 4079.650799976662,
+      "latency_ms": 535.0798999425024,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2459,7 +2831,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-996ff695-1cf9-9c95-8723-6a6d76186435', 'request_id': '996ff695-1cf9-9c95-8723-6a6d76186435'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-b1c4a5cc-8110-9467-85fb-9b2b06519393', 'request_id': 'b1c4a5cc-8110-9467-85fb-9b2b06519393'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2522,7 +2894,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 3915.7581999897957,
+      "latency_ms": 650.1700000371784,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2530,7 +2902,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-eb1f19a9-bb70-9fe0-9f42-47f72639d9a4', 'request_id': 'eb1f19a9-bb70-9fe0-9f42-47f72639d9a4'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-742ad050-670b-9a62-88a8-4ba43fd52164', 'request_id': '742ad050-670b-9a62-88a8-4ba43fd52164'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2589,7 +2961,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 9941.704600001685,
+      "latency_ms": 638.4160999441519,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2597,7 +2969,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-e302a01c-fbef-95b0-8ae9-c7b99436b813', 'request_id': 'e302a01c-fbef-95b0-8ae9-c7b99436b813'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-89a1b981-03e1-96ff-adfb-8f1babe2d590', 'request_id': '89a1b981-03e1-96ff-adfb-8f1babe2d590'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2640,7 +3012,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 2904.3587999185547,
+      "latency_ms": 617.399699985981,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2648,7 +3020,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1d36414c-1f3c-9920-ab84-05e18eda4302', 'request_id': '1d36414c-1f3c-9920-ab84-05e18eda4302'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-2a81fe07-fe22-9011-98f0-a483ff17689d', 'request_id': '2a81fe07-fe22-9011-98f0-a483ff17689d'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2693,7 +3065,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2630.89020003099,
+      "latency_ms": 664.700899971649,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2701,7 +3073,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-3bd34fde-aaa3-9f3d-9010-0b3901784ab8', 'request_id': '3bd34fde-aaa3-9f3d-9010-0b3901784ab8'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-2f9dc39e-2aff-9de5-83f5-b49b47f8d763', 'request_id': '2f9dc39e-2aff-9de5-83f5-b49b47f8d763'}",
       "expected_skill": null,
       "failed_tools": [],
       "error_codes": [
@@ -2759,7 +3131,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 6038.344300002791,
+      "latency_ms": 623.7309999996796,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2767,7 +3139,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-f2276b6c-0c5b-9212-9cbe-1989cc0d77ca', 'request_id': 'f2276b6c-0c5b-9212-9cbe-1989cc0d77ca'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-4456a8df-fa97-90eb-bdca-a01535c15978', 'request_id': '4456a8df-fa97-90eb-bdca-a01535c15978'}",
       "expected_skill": null,
       "failed_tools": [],
       "error_codes": [
@@ -2812,7 +3184,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['order_after_sales']",
-      "latency_ms": 2931.0296999756247,
+      "latency_ms": 554.9255999503657,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2820,7 +3192,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-7ec50dc2-3d89-9944-aaba-796e0b34ea59', 'request_id': '7ec50dc2-3d89-9944-aaba-796e0b34ea59'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-68969950-5231-9551-bdc6-b147d163cb17', 'request_id': '68969950-5231-9551-bdc6-b147d163cb17'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -2882,7 +3254,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2005.4029999300838,
+      "latency_ms": 550.7295000134036,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2890,7 +3262,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-a1e8c4d8-9af6-9b2d-928d-caee81bb40d6', 'request_id': 'a1e8c4d8-9af6-9b2d-928d-caee81bb40d6'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-7043ee1f-931d-95ab-bb00-39f24a1a4a63', 'request_id': '7043ee1f-931d-95ab-bb00-39f24a1a4a63'}",
       "expected_skill": null,
       "failed_tools": [],
       "error_codes": [
@@ -2950,7 +3322,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['account_billing']",
-      "latency_ms": 2113.9110000804067,
+      "latency_ms": 530.8849000139162,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -2958,7 +3330,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-1d147724-5be0-9c8e-b6b3-2f3a3eaf10c1', 'request_id': '1d147724-5be0-9c8e-b6b3-2f3a3eaf10c1'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-60a04785-5c4c-9df8-9495-a168ba757638', 'request_id': '60a04785-5c4c-9df8-9495-a168ba757638'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -3021,7 +3393,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['account_billing']",
-      "latency_ms": 2153.803399996832,
+      "latency_ms": 540.6772999558598,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -3029,7 +3401,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-fc46d3ea-3253-9dd1-a9c5-d9c558bcea14', 'request_id': 'fc46d3ea-3253-9dd1-a9c5-d9c558bcea14'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c3a7e37d-7a6d-9803-9a74-31284bfcac6b', 'request_id': 'c3a7e37d-7a6d-9803-9a74-31284bfcac6b'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -3091,7 +3463,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 2703.5904999356717,
+      "latency_ms": 596.092899912037,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -3099,7 +3471,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-74990be5-2c0b-9e00-aca7-d228f17944ec', 'request_id': '74990be5-2c0b-9e00-aca7-d228f17944ec'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-ec8e0ede-5236-95ec-bb4a-22b56a15a346', 'request_id': 'ec8e0ede-5236-95ec-bb4a-22b56a15a346'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -3157,7 +3529,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 2705.540299997665,
+      "latency_ms": 688.0356000037864,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -3165,7 +3537,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-2d611cd3-b7c5-9d1b-9d92-1c17001deecc', 'request_id': '2d611cd3-b7c5-9d1b-9d92-1c17001deecc'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-4c53293b-40ff-9bc0-8134-a9fc84507d39', 'request_id': '4c53293b-40ff-9bc0-8134-a9fc84507d39'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -3212,7 +3584,7 @@
       },
       "failure_type": "KEYWORD_MISS",
       "failure_detail": "关键词覆盖不足：0% < 50%",
-      "latency_ms": 3057.7193000353873,
+      "latency_ms": 554.8401999985799,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -3220,7 +3592,7 @@
       "selected_skills": [
         "account_billing"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-53df000b-8133-9c31-b4f2-85f7298be81f', 'request_id': '53df000b-8133-9c31-b4f2-85f7298be81f'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-36f3b0ef-647e-9c03-af88-b517dbb27a94', 'request_id': '36f3b0ef-647e-9c03-af88-b517dbb27a94'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -3282,7 +3654,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['order_after_sales']",
-      "latency_ms": 2930.615199962631,
+      "latency_ms": 520.0579999946058,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -3290,7 +3662,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-dfa88431-bc1a-9f00-92a6-10a7445acd9a', 'request_id': 'dfa88431-bc1a-9f00-92a6-10a7445acd9a'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-cd7e1838-468c-9a19-80da-640d38ed6a11', 'request_id': 'cd7e1838-468c-9a19-80da-640d38ed6a11'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -3353,7 +3725,7 @@
       },
       "failure_type": "SKILL_WRONG",
       "failure_detail": "Skill 选择错误：期望 customer_service，实际 ['order_after_sales']",
-      "latency_ms": 2178.7493000738323,
+      "latency_ms": 523.9641999360174,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -3361,7 +3733,7 @@
       "selected_skills": [
         "order_after_sales"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-f02f0c86-65a2-9eca-9abe-422f293f9a52', 'request_id': 'f02f0c86-65a2-9eca-9abe-422f293f9a52'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-331565e8-4dd0-9f7c-8209-e720e1252261', 'request_id': '331565e8-4dd0-9f7c-8209-e720e1252261'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -3421,7 +3793,7 @@
       },
       "failure_type": null,
       "failure_detail": null,
-      "latency_ms": 2703.1197999604046,
+      "latency_ms": 675.2257000189275,
       "steps": 4,
       "tool_calls": 0,
       "tool_errors": 0,
@@ -3429,7 +3801,7 @@
       "selected_skills": [
         "customer_service"
       ],
-      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-de8a7f09-d875-99ba-80f4-b3f967870d32', 'request_id': 'de8a7f09-d875-99ba-80f4-b3f967870d32'}",
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-38efa42e-54d8-96ce-8ce7-63d50ff9671e', 'request_id': '38efa42e-54d8-96ce-8ce7-63d50ff9671e'}",
       "expected_skill": "customer_service",
       "failed_tools": [],
       "error_codes": [
@@ -3438,6 +3810,359 @@
         "TOOL_INTERNAL"
       ],
       "attribution": null,
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-01",
+      "scenario": "商品-横向对比",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；工具调用不符合预期：期望 ['product_compare']，实际 无",
+        "keyword_coverage": 0.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "工具调用不符合预期：期望 ['product_compare']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "KEYWORD_MISS",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 509.18160006403923,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-b2766fed-414b-99d1-9413-4014fcd43030', 'request_id': 'b2766fed-414b-99d1-9413-4014fcd43030'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_compare']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-02",
+      "scenario": "商品-参数查询",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；工具调用不符合预期：期望 ['product_get_detail']，实际 无",
+        "keyword_coverage": 0.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "工具调用不符合预期：期望 ['product_get_detail']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "KEYWORD_MISS",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 582.8307999763638,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-37c9c0c9-8b90-9909-bc84-65e0bb975d24', 'request_id': '37c9c0c9-8b90-9909-bc84-65e0bb975d24'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_get_detail']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-03",
+      "scenario": "商品-价格与库存",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；工具调用不符合预期：期望 ['product_get_price_stock']，实际 无",
+        "keyword_coverage": 0.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "工具调用不符合预期：期望 ['product_get_price_stock']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "KEYWORD_MISS",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 562.1814000187442,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-80fe9372-495e-94ed-89bd-434baa9e0bb1', 'request_id': '80fe9372-495e-94ed-89bd-434baa9e0bb1'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_get_price_stock']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-04",
+      "scenario": "商品-搜索推荐",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "工具调用不符合预期：期望 ['product_search']，实际 无",
+        "keyword_coverage": 1.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "工具调用不符合预期：期望 ['product_search']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": true,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 5,
+          "average": 3.25
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；全部规则通过",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "TOOL_MISS",
+      "failure_detail": "工具调用不符合预期：期望 ['product_search']，实际 无",
+      "latency_ms": 568.6331999022514,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-0ad5a35a-6c4f-9f25-8a6a-bdc203d1306e', 'request_id': '0ad5a35a-6c4f-9f25-8a6a-bdc203d1306e'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_search']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "PR-05",
+      "scenario": "商品-套餐与商品价不混淆",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "工具调用不符合预期：期望 ['product_get_price_stock']，实际 无",
+        "keyword_coverage": 1.0,
+        "skill_correct": true,
+        "tools_correct": false,
+        "failed_checks": [
+          "工具调用不符合预期：期望 ['product_get_price_stock']，实际 无"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": true,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 5,
+          "average": 3.25
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；全部规则通过",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "TOOL_MISS",
+      "failure_detail": "工具调用不符合预期：期望 ['product_get_price_stock']，实际 无",
+      "latency_ms": 573.2871999498457,
+      "steps": 4,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [
+        "product_inquiry"
+      ],
+      "answer": "任务未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-0ebc183b-493b-96cd-8989-9c1c9bec85a9', 'request_id': '0ebc183b-493b-96cd-8989-9c1c9bec85a9'}",
+      "expected_skill": "product_inquiry",
+      "failed_tools": [],
+      "error_codes": [
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL",
+        "TOOL_INTERNAL"
+      ],
+      "attribution": {
+        "stage": "TOOL",
+        "stage_label": "工具调用",
+        "root_cause": "TOOL_NOT_CALLED",
+        "root_cause_label": "应调用工具但未调用",
+        "confidence": 0.9,
+        "evidence": [
+          "期望调用 `['product_get_price_stock']`，实际调用 `无`"
+        ],
+        "actions": [
+          "确认工具是否在当前角色的可见集合内（to_params 过滤）",
+          "在 Skill instructions 里显式点名该工具"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md",
+          "app/agent/toolcall_agent.py"
+        ]
+      },
       "hard_fail_hits": []
     }
   ]

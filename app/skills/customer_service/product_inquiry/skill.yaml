@@ -1,10 +1,9 @@
 name: product_inquiry
 description: 商品咨询，处理产品功能说明、参数对比、选购建议、兼容性与使用场景
-version: 1.0.0
+version: 1.1.0
 keywords:
   - 产品
   - 商品
-  - 功能
   - 参数
   - 规格
   - 配置
@@ -16,22 +15,47 @@ keywords:
   - 适合
   - 支持吗
   - 兼容
-  - 怎么用
-  - 怎么设置
-  - 使用
-  - 操作
-  - 教程
-  - 帮助
+  # 阶段 8 补修：补上**品类名**与**品牌名**。
+  #
+  # 原来只有"产品/商品/参数"这类泛化词，导致两类问题：
+  # 1. "远山 65W 氮化镓充电器支持哪些协议" —— 一个字都没命中，
+  #    落到 default 的 customer_service，商品问题被当成通用问题；
+  # 2. "星云 Pro 多少钱" —— "多少钱"被 account_billing 抢走，
+  #    商品售价问题被路由到套餐资费域（见 account_billing 的"价格"）。
+  #
+  # 补上品类名（耳机/投影仪/充电器）和品牌名（星云/远山/微光）后，
+  # 真实用户的问法能命中本 Skill。
+  - 耳机
+  - 投影仪
+  - 充电器
+  - 星云
+  - 远山
+  - 微光
+  # "功能""怎么用""怎么设置""使用""操作""教程""帮助"原本在这里，
+  # 但它们同时也是客服通用域的高频词 ——
+  # 留着会让"怎么设置自动回复"这类**系统操作**问题被路由到商品域。
+  # 商品域的"功能"由"产品/商品 + 功能"这类组合表达更准，
+  # 这里移除非组合的泛化词。
 scenarios:
   - product
   - daily
   - service
 tools:
+  # 阶段 8：补上商品工具 ——
+  # 原来只有 knowledge_base / web_search，
+  # **没有任何商品数据工具**，所以"查这个商品的参数"这类问题
+  # 只能靠知识库文档，查不到实时价格与库存。
+  - product_search
+  - product_get_detail
+  - product_get_price_stock
+  - product_compare
   - knowledge_base
   - web_search
   - ask_human
   - terminate
 priority: 68
-knowledge_collection: rag_knowledge
+# 阶段 8：商品知识集合 —— 原来指向 rag_knowledge（客服集合）。
+# 商品说明文档已拆到 product_knowledge，指对了才能检索到商品规格。
+knowledge_collection: product_knowledge
 domain: product_inquiry
 enabled: true

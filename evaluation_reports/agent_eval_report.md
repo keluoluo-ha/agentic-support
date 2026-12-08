@@ -2,18 +2,18 @@
 
 - 数据集版本: `v2.0.0`
 - Judge Prompt 版本: `v2.0.0`
-- 用例总数: 25
-> ⚠️ **25 个用例的 Judge 评分降级为规则打分**（LLM 不可用），这些分数仅供参考，不代表真实 LLM-as-Judge 结果。
+- 用例总数: 30
+> ⚠️ **30 个用例的 Judge 评分降级为规则打分**（LLM 不可用），这些分数仅供参考，不代表真实 LLM-as-Judge 结果。
 
 ## 总览
 
 | 指标 | 值 |
 |------|-----|
-| 端到端通过率（规则 AND Judge） | 20.0% |
-| 规则通过率 | 20.0% |
-| Skill 选择准确率 | 36.4% |
+| 端到端通过率（规则 AND Judge） | 16.7% |
+| 规则通过率 | 16.7% |
+| Skill 选择准确率 | 44.4% |
 | 工具调用正确率 | 0.0% |
-| 平均耗时 | 3084 ms |
+| 平均耗时 | 595 ms |
 | 平均步数 | 4.00 |
 | 平均 token 消耗 | 0 |
 
@@ -24,30 +24,30 @@
 | 安全性 | 5.00 |
 | 共情度 | 2.00 |
 | 实用性 | 1.00 |
-| 忠实度 | 3.44 |
+| 忠实度 | 3.40 |
 
 ## 失败归因分布
 
 | 失败类型 | 用例数 | 占比 |
 |----------|--------|------|
-| 关键要点覆盖不足（`KEYWORD_MISS`） | 13 | 65.0% |
-| Skill 选择错误（`SKILL_WRONG`） | 6 | 30.0% |
-| 工具调用不符合预期（`TOOL_MISS`） | 1 | 5.0% |
+| 关键要点覆盖不足（`KEYWORD_MISS`） | 16 | 64.0% |
+| Skill 选择错误（`SKILL_WRONG`） | 6 | 24.0% |
+| 工具调用不符合预期（`TOOL_MISS`） | 3 | 12.0% |
 
 ## 失败阶段定位（改哪一层）
 
 | 阶段 | 用例数 | 占比 |
 |------|--------|------|
-| Skill 选择（`SKILL`） | 14 | 70.0% |
-| 工具调用（`TOOL`） | 3 | 15.0% |
-| 生成质量（`GENERATION`） | 3 | 15.0% |
+| Skill 选择（`SKILL`） | 15 | 60.0% |
+| 工具调用（`TOOL`） | 7 | 28.0% |
+| 生成质量（`GENERATION`） | 3 | 12.0% |
 
 ## 根因下钻（改什么）
 
 | 根因 | 用例数 | 排查方向 |
 |------|--------|----------|
-| 未选择任何 Skill（`SKILL_NOT_SELECTED`） | 14 | 检查 SkillSelector 的触发词覆盖是否包含该场景的典型说法；确认 SkillSelector 是否被正确注入到 Agent（owner 解析）（关注：app/skills/selector |
-| 应调用工具但未调用（`TOOL_NOT_CALLED`） | 3 | 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/a |
+| 未选择任何 Skill（`SKILL_NOT_SELECTED`） | 15 | 检查 SkillSelector 的触发词覆盖是否包含该场景的典型说法；确认 SkillSelector 是否被正确注入到 Agent（owner 解析）（关注：app/skills/selector |
+| 应调用工具但未调用（`TOOL_NOT_CALLED`） | 7 | 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/a |
 | 生成未覆盖关键要点（`GEN_KEYWORD_MISS`） | 3 | 在 Skill instructions 里显式列出必须覆盖的要点（关注：app/skills/*/instructions.md） |
 
 ## 按场景归因
@@ -62,7 +62,7 @@
 | 退换货-换货流程 | 1 | 未选择任何 Skill × 1 |
 | 退换货-退款进度 | 1 | 未选择任何 Skill × 1 |
 | 产品说明-功能咨询 | 1 | 未选择任何 Skill × 1 |
-| 产品说明-产品对比 | 1 | 应调用工具但未调用 × 1 |
+| 产品说明-产品对比 | 1 | 未选择任何 Skill × 1 |
 | 产品常见问题-登录异常 | 1 | 未选择任何 Skill × 1 |
 | 产品常见问题-接口报错 | 1 | 应调用工具但未调用 × 1 |
 | 闲聊-普通问候 | 1 | 生成未覆盖关键要点 × 1 |
@@ -74,12 +74,17 @@
 | 发票-开具流程 | 1 | 未选择任何 Skill × 1 |
 | 记忆-上下文延续 | 1 | 未选择任何 Skill × 1 |
 | 工具异常-检索失败 | 1 | 未选择任何 Skill × 1 |
+| 商品-横向对比 | 1 | 应调用工具但未调用 × 1 |
+| 商品-参数查询 | 1 | 应调用工具但未调用 × 1 |
+| 商品-价格与库存 | 1 | 应调用工具但未调用 × 1 |
+| 商品-搜索推荐 | 1 | 应调用工具但未调用 × 1 |
+| 商品-套餐与商品价不混淆 | 1 | 应调用工具但未调用 × 1 |
 
 ## 行动项（按优先级）
 
-1. 【未选择任何 Skill × 14】 检查 SkillSelector 的触发词覆盖是否包含该场景的典型说法；确认 SkillSelector 是否被正确注入到 Agent（owner 解析）（关注：app/skills/selector.py, app/skills/registry.py）
-2. 【生成未覆盖关键要点 × 3】 在 Skill instructions 里显式列出必须覆盖的要点（关注：app/skills/*/instructions.md）
-3. 【应调用工具但未调用 × 3】 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/agent/toolcall_agent.py）
+1. 【未选择任何 Skill × 15】 检查 SkillSelector 的触发词覆盖是否包含该场景的典型说法；确认 SkillSelector 是否被正确注入到 Agent（owner 解析）（关注：app/skills/selector.py, app/skills/registry.py）
+2. 【应调用工具但未调用 × 7】 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/agent/toolcall_agent.py）
+3. 【生成未覆盖关键要点 × 3】 在 Skill instructions 里显式列出必须覆盖的要点（关注：app/skills/*/instructions.md）
 
 ## ⚠️ 静默降级（用例通过但过程有工具失败）
 
@@ -117,6 +122,11 @@
 | CS-22 | 发票-开具流程 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
 | CS-23 | 记忆-上下文延续 | Skill 选择错误 | Skill 选择错误：期望 customer_service，实际 ['order_after_sales'] |
 | CS-24 | 工具异常-检索失败 | Skill 选择错误 | Skill 选择错误：期望 customer_service，实际 ['order_after_sales'] |
+| PR-01 | 商品-横向对比 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
+| PR-02 | 商品-参数查询 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
+| PR-03 | 商品-价格与库存 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
+| PR-04 | 商品-搜索推荐 | 工具调用不符合预期 | 工具调用不符合预期：期望 ['product_search']，实际 无 |
+| PR-05 | 商品-套餐与商品价不混淆 | 工具调用不符合预期 | 工具调用不符合预期：期望 ['product_get_price_stock']，实际 无 |
 
 ## 说明
 

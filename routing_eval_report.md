@@ -6,9 +6,9 @@
 
 | 通道 | 用例数 | 正确 | 准确率 | 达标 |
 |---|---|---|---|---|
-| rule | 22 | 22 | 100.00% | ✅ |
-| effective | 22 | 22 | 100.00% | ✅ |
-| llm | 22 | 0 | 0.00% | ❌ |
+| rule | 35 | 35 | 100.00% | ✅ |
+| effective | 35 | 35 | 100.00% | ✅ |
+| llm | 35 | 0 | 0.00% | ❌ |
 
 ## 通道：rule
 
@@ -36,6 +36,19 @@
 | route_general_10 | 我想投诉你们的服务 | CustomerServiceAgent | CustomerServiceAgent | ✅ |
 | route_general_11 | 功能入口在哪里找 | CustomerServiceAgent | CustomerServiceAgent | ✅ |
 | route_general_12 | 谢谢你，明白了 | CustomerServiceAgent | CustomerServiceAgent | ✅ |
+| route_product_01 | 星云 Pro 无线降噪耳机多少钱 | ProductAgent | ProductAgent | ✅ |
+| route_product_02 | 星云 Pro 和星云 Air 这两款耳机有什么区别 | ProductAgent | ProductAgent | ✅ |
+| route_product_03 | 便携投影仪 X2 和 Mini 选哪个好 | ProductAgent | ProductAgent | ✅ |
+| route_product_04 | 星云 Pro 有货吗 | ProductAgent | ProductAgent | ✅ |
+| route_product_05 | 星云 Pro 耳机的降噪深度和续航是多少 | ProductAgent | ProductAgent | ✅ |
+| route_product_06 | 有没有降噪耳机推荐 | ProductAgent | ProductAgent | ✅ |
+| route_product_07 | 远山 65W 氮化镓充电器支持什么协议 | ProductAgent | ProductAgent | ✅ |
+| route_product_08 | 星云耳机支持 iPhone 吗 | ProductAgent | ProductAgent | ✅ |
+| route_product_09 | 这两款投影仪差在哪 | ProductAgent | ProductAgent | ✅ |
+| route_product_10 | 投影仪亮度多少流明 | ProductAgent | ProductAgent | ✅ |
+| route_boundary_01 | 我要退款 | OrderFulfilmentAgent | OrderFulfilmentAgent | ✅ |
+| route_boundary_02 | 专业版多少钱一个月 | CustomerServiceAgent | CustomerServiceAgent | ✅ |
+| route_boundary_03 | 订单能退吗 | OrderFulfilmentAgent | OrderFulfilmentAgent | ✅ |
 
 ## 通道：effective
 
@@ -63,6 +76,19 @@
 | route_general_10 | 我想投诉你们的服务 | CustomerServiceAgent | CustomerServiceAgent | ✅ |
 | route_general_11 | 功能入口在哪里找 | CustomerServiceAgent | CustomerServiceAgent | ✅ |
 | route_general_12 | 谢谢你，明白了 | CustomerServiceAgent | CustomerServiceAgent | ✅ |
+| route_product_01 | 星云 Pro 无线降噪耳机多少钱 | ProductAgent | ProductAgent | ✅ |
+| route_product_02 | 星云 Pro 和星云 Air 这两款耳机有什么区别 | ProductAgent | ProductAgent | ✅ |
+| route_product_03 | 便携投影仪 X2 和 Mini 选哪个好 | ProductAgent | ProductAgent | ✅ |
+| route_product_04 | 星云 Pro 有货吗 | ProductAgent | ProductAgent | ✅ |
+| route_product_05 | 星云 Pro 耳机的降噪深度和续航是多少 | ProductAgent | ProductAgent | ✅ |
+| route_product_06 | 有没有降噪耳机推荐 | ProductAgent | ProductAgent | ✅ |
+| route_product_07 | 远山 65W 氮化镓充电器支持什么协议 | ProductAgent | ProductAgent | ✅ |
+| route_product_08 | 星云耳机支持 iPhone 吗 | ProductAgent | ProductAgent | ✅ |
+| route_product_09 | 这两款投影仪差在哪 | ProductAgent | ProductAgent | ✅ |
+| route_product_10 | 投影仪亮度多少流明 | ProductAgent | ProductAgent | ✅ |
+| route_boundary_01 | 我要退款 | OrderFulfilmentAgent | OrderFulfilmentAgent | ✅ |
+| route_boundary_02 | 专业版多少钱一个月 | CustomerServiceAgent | CustomerServiceAgent | ✅ |
+| route_boundary_03 | 订单能退吗 | OrderFulfilmentAgent | OrderFulfilmentAgent | ✅ |
 
 ## 通道：llm
 
@@ -90,3 +116,16 @@
 | route_general_10 | 我想投诉你们的服务 | CustomerServiceAgent | （空） | ❌ |
 | route_general_11 | 功能入口在哪里找 | CustomerServiceAgent | （空） | ❌ |
 | route_general_12 | 谢谢你，明白了 | CustomerServiceAgent | （空） | ❌ |
+| route_product_01 | 星云 Pro 无线降噪耳机多少钱 | ProductAgent | （空） | ❌ |
+| route_product_02 | 星云 Pro 和星云 Air 这两款耳机有什么区别 | ProductAgent | （空） | ❌ |
+| route_product_03 | 便携投影仪 X2 和 Mini 选哪个好 | ProductAgent | （空） | ❌ |
+| route_product_04 | 星云 Pro 有货吗 | ProductAgent | （空） | ❌ |
+| route_product_05 | 星云 Pro 耳机的降噪深度和续航是多少 | ProductAgent | （空） | ❌ |
+| route_product_06 | 有没有降噪耳机推荐 | ProductAgent | （空） | ❌ |
+| route_product_07 | 远山 65W 氮化镓充电器支持什么协议 | ProductAgent | （空） | ❌ |
+| route_product_08 | 星云耳机支持 iPhone 吗 | ProductAgent | （空） | ❌ |
+| route_product_09 | 这两款投影仪差在哪 | ProductAgent | （空） | ❌ |
+| route_product_10 | 投影仪亮度多少流明 | ProductAgent | （空） | ❌ |
+| route_boundary_01 | 我要退款 | OrderFulfilmentAgent | （空） | ❌ |
+| route_boundary_02 | 专业版多少钱一个月 | CustomerServiceAgent | （空） | ❌ |
+| route_boundary_03 | 订单能退吗 | OrderFulfilmentAgent | （空） | ❌ |

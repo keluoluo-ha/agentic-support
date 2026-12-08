@@ -130,5 +130,83 @@
     "question": "谢谢你，明白了",
     "expected_agent": "CustomerServiceAgent",
     "note": "闲聊"
+  },
+  {
+    "case_id": "route_product_01",
+    "question": "星云 Pro 无线降噪耳机多少钱",
+    "expected_agent": "ProductAgent",
+    "note": "商品价格"
+  },
+  {
+    "case_id": "route_product_02",
+    "question": "星云 Pro 和星云 Air 这两款耳机有什么区别",
+    "expected_agent": "ProductAgent",
+    "note": "商品横向对比"
+  },
+  {
+    "case_id": "route_product_03",
+    "question": "便携投影仪 X2 和 Mini 选哪个好",
+    "expected_agent": "ProductAgent",
+    "note": "选购对比"
+  },
+  {
+    "case_id": "route_product_04",
+    "question": "星云 Pro 有货吗",
+    "expected_agent": "ProductAgent",
+    "note": "商品库存"
+  },
+  {
+    "case_id": "route_product_05",
+    "question": "星云 Pro 耳机的降噪深度和续航是多少",
+    "expected_agent": "ProductAgent",
+    "note": "商品参数"
+  },
+  {
+    "case_id": "route_product_06",
+    "question": "有没有降噪耳机推荐",
+    "expected_agent": "ProductAgent",
+    "note": "商品搜索/推荐"
+  },
+  {
+    "case_id": "route_product_07",
+    "question": "远山 65W 氮化镓充电器支持什么协议",
+    "expected_agent": "ProductAgent",
+    "note": "商品规格"
+  },
+  {
+    "case_id": "route_product_08",
+    "question": "星云耳机支持 iPhone 吗",
+    "expected_agent": "ProductAgent",
+    "note": "商品兼容性"
+  },
+  {
+    "case_id": "route_product_09",
+    "question": "这两款投影仪差在哪",
+    "expected_agent": "ProductAgent",
+    "note": "对比（无商品名前缀）"
+  },
+  {
+    "case_id": "route_product_10",
+    "question": "投影仪亮度多少流明",
+    "expected_agent": "ProductAgent",
+    "note": "商品参数"
+  },
+  {
+    "case_id": "route_boundary_01",
+    "question": "我要退款",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "边界：退款属订单域，商品域不得抢走"
+  },
+  {
+    "case_id": "route_boundary_02",
+    "question": "专业版多少钱一个月",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "边界：套餐资费属通用域，不是商品售价"
+  },
+  {
+    "case_id": "route_boundary_03",
+    "question": "订单能退吗",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "边界：订单售后属订单域"
   }
 ]
