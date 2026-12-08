@@ -226,6 +226,44 @@ python -m app.rag.indexer --recreate  # 全量重建（会清空集合）
 > 而非"产品说明"：用户问资费标准时要引用的是**条款**（有条件限制、有效期），
 > 不是功能介绍。放错分类会让过滤把正确条款滤掉。
 
+### 知识集合划分（阶段 8.2）
+
+阶段 8 把**商品说明文档**拆成了独立的商品知识集合：
+
+| 集合 | 内容 | 来源文件 |
+|---|---|---|
+| `rag_knowledge` | 客服知识：政策、资费、账号、话术、故障排查、FAQ | 除商品文档外的全部 |
+| `product_knowledge` | **商品说明**：参数、功能、选购对比 | `product_specs.md` |
+
+索引端按集合隔离（`KnowledgeIndexer._is_allowed`），检索端**多集合并行召回**
+（`UnifiedRetriever._default_stores`）。
+
+这两件事不矛盾，方向是相反的：
+
+- **索引端隔离**保证精度 —— 商品集合里没有政策文档，
+  检索"耳机参数"时不会被退换货条款挤掉名额；
+- **检索端并行**保证召回 —— 用户的问题不落在集合边界上。
+  "星云 Pro 多少钱"要商品集合，"专业版多少钱"要客服集合，
+  "耳机买完能退吗"要客服集合。
+
+索引命令：
+
+```bash
+python -m app.rag.indexer --all                  # 索引所有集合
+python -m app.rag.indexer --collection product_knowledge
+```
+
+> **套餐资费刻意不进商品集合**：`pricing_plan.md` 里的"299 元/月"是
+> **订阅服务的价格**，不是**商品售价**。混在一起会让检索把
+> "299 元/月"当成耳机价格回答出去 —— 这是事实性错误。
+
+评测（按集合分别跑）：
+
+```bash
+python -m app.rag.eval                      # 两个集合都评
+python scripts/verify_stage8_rag_baseline.py   # 对比拆分前基线
+```
+
 ## 八、RAG 编排层（阶段 3.4）
 
 `RAGSearchTool` 不再直接调检索器，走 `RagOrchestrator`：

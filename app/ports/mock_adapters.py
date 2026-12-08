@@ -33,6 +33,7 @@ from app.ports import (
     PortResult,
     PriceStock,
     Product,
+    ProductComparison,
     ProductDetail,
     ProductPort,
     ServiceHistoryItem,
@@ -137,6 +138,27 @@ def _fixture_now() -> str:
     让模型能看出这是样例数据。
     """
     return "2026-12-08 09:00:00"
+
+
+def _extract_number(text: str) -> float | None:
+    """从规格值里抽出第一个数字。
+
+    规格值的形态："40 小时（含充电盒）" -> 40.0
+                  "600 ANSI 流明"       -> 600.0
+                  "IPX4"                -> 4.0（但这个维度不会下结论）
+                  "USB-C x2"            -> 2.0
+
+    抽不出来就返回 None —— 调用方据此跳过这个维度。
+    """
+    import re
+
+    match = re.search(r"-?\d+(?:\.\d+)?", text or "")
+    if not match:
+        return None
+    try:
+        return float(match.group(0))
+    except ValueError:
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -309,6 +331,217 @@ class MockProductAdapter(ProductPort):
                 )
                 return ok(info.to_dict(), as_of=_fixture_now())
         return not_found(f"未找到商品价格与库存：{product_id}", as_of=_fixture_now())
+
+    def compare_products(self, product_ids: list[str]) -> PortResult:
+        """横向对比多个商品（阶段 8.1）。
+
+        为什么对比逻辑放在 Port 而不是工具
+        --------------------------------
+        对比需要**同时**拿商品详情、价格库存、规格表 —— 也就是要访问
+        多个数据源。放在 Port 层意味着：
+
+        1. 工具层不用知道"对比"要查几张表、怎么对齐维度；
+        2. 真接 ERP 时，对比逻辑可能需要**多次远程调用**，
+           在 Port 层合并成一次调用更省往返；
+        3. 维度对齐的规则（规格 key 并集、缺失填 None）
+           集中在一处，不会每个工具各写一遍。
+
+        部分存在的语义
+        --------------
+        只要有一个商品找到就返回 ok，找不到的进 `missing`。
+        全都不存在才 not_found —— 用户问"对比 A 和 B"，
+        A 下架时正确回答是"B 的参数是这样，A 查不到"，
+        而不是"对比失败"。
+
+        highlights 的计算
+        ----------------
+        只对**能客观比较**的维度给结论（价格越低越好、库存越多越好、
+        亮度越高越好、续航越长越好……）。规格值大多是文本
+        （"半入耳"、"IPX4"），无法通用地比大小 ——
+        那种维度只列值，不下结论。
+
+        这里刻意**不下**"哪个更好"的总评 —— 那是主观推荐，
+        应该由模型基于用户需求去说，不是 Port 层能定的。
+        """
+        ids = [pid.strip() for pid in (product_ids or []) if pid and pid.strip()]
+        # 去重但保持顺序
+        seen: set[str] = set()
+        unique_ids: list[str] = []
+        for pid in ids:
+            if pid not in seen:
+                seen.add(pid)
+                unique_ids.append(pid)
+
+        if not unique_ids:
+            return invalid("请至少指定一个商品 ID", as_of=_fixture_now())
+        if len(unique_ids) > 10:
+            return invalid("一次最多对比 10 个商品", as_of=_fixture_now())
+
+        products: dict[str, dict[str, Any]] = {}
+        missing: list[str] = []
+        for pid in unique_ids:
+            row = next(
+                (r for r in self._data.get("products", []) if r.get("product_id") == pid),
+                None,
+            )
+            if row is None:
+                missing.append(pid)
+            else:
+                products[pid] = row
+
+        if not products:
+            return not_found(
+                "未找到要对比的商品：" + "、".join(missing), as_of=_fixture_now()
+            )
+
+        # 价格库存（可能缺失 —— 缺失不影响对比主体）
+        price_stock: dict[str, dict[str, Any]] = {}
+        for row in self._data.get("price_stock", []):
+            pid = row.get("product_id")
+            if pid in products:
+                price_stock[pid] = row
+
+        items: list[dict[str, Any]] = []
+        for pid in unique_ids:
+            row = products.get(pid)
+            if row is None:
+                continue
+            ps = price_stock.get(pid, {})
+            items.append({
+                "product_id": pid,
+                "name": row.get("name", ""),
+                "category": row.get("category", ""),
+                "brand": row.get("brand", ""),
+                "price": float(ps.get("price", row.get("price", 0)) or 0),
+                "original_price": (
+                    float(ps["original_price"])
+                    if ps.get("original_price") is not None
+                    else None
+                ),
+                "stock": int(ps.get("stock", 0) or 0),
+                "in_stock": int(ps.get("stock", 0) or 0) > 0,
+                "summary": row.get("summary", ""),
+                "specs": dict(row.get("specs", {})),
+                "features": list(row.get("features", [])),
+                "compatible_models": list(row.get("compatible_models", [])),
+            })
+
+        # -- 维度表：规格 key 的并集 ----------------------------------------
+        dimension_keys: list[str] = []
+        for item in items:
+            for key in item["specs"]:
+                if key not in dimension_keys:
+                    dimension_keys.append(key)
+
+        dimensions: list[dict[str, Any]] = []
+        for key in dimension_keys:
+            values = [item["specs"].get(key) for item in items]
+            dimensions.append({
+                "dimension": key,
+                "values": values,
+                "comparable": False,  # 规格值多为文本，默认不可比
+            })
+
+        # -- highlights：只对可客观比较的维度下结论 ------------------------
+        highlights: dict[str, str] = {}
+        if len(items) >= 2:
+            self._highlight_price(items, highlights)
+            self._highlight_stock(items, highlights)
+            self._highlight_numeric_spec(items, dimensions, highlights)
+
+        comparison = ProductComparison(
+            items=items,
+            dimensions=dimensions,
+            highlights=highlights,
+            missing=missing,
+        )
+        return ok(comparison.to_dict(), as_of=_fixture_now())
+
+    @staticmethod
+    def _highlight_price(items: list[dict[str, Any]], highlights: dict[str, str]) -> None:
+        """价格：谁最便宜。"""
+        priced = [it for it in items if it.get("price")]
+        if len(priced) < 2:
+            return
+        cheapest = min(priced, key=lambda it: it["price"])
+        dearest = max(priced, key=lambda it: it["price"])
+        if cheapest["price"] == dearest["price"]:
+            highlights["价格"] = "各商品价格相同"
+        else:
+            gap = round(dearest["price"] - cheapest["price"], 2)
+            highlights["价格"] = (
+                f"{cheapest['name']} 最便宜（{cheapest['price']}），"
+                f"比 {dearest['name']}（{dearest['price']}）低 {gap}"
+            )
+
+    @staticmethod
+    def _highlight_stock(items: list[dict[str, Any]], highlights: dict[str, str]) -> None:
+        """库存：谁有现货、谁最紧张。"""
+        in_stock = [it for it in items if it.get("in_stock")]
+        out = [it for it in items if not it.get("in_stock")]
+        if out:
+            names = "、".join(it["name"] for it in out)
+            highlights["库存"] = f"{names} 目前无货"
+            if in_stock:
+                highlights["库存"] += f"；{'、'.join(it['name'] for it in in_stock)} 有现货"
+        elif len(items) >= 2:
+            scarcest = min(items, key=lambda it: it.get("stock", 0))
+            highlights["库存"] = f"均有现货，{scarcest['name']} 库存最少（{scarcest.get('stock', 0)} 件）"
+
+    @staticmethod
+    def _highlight_numeric_spec(
+        items: list[dict[str, Any]],
+        dimensions: list[dict[str, Any]],
+        highlights: dict[str, str],
+    ) -> None:
+        """规格里的数值维度：谁更优。
+
+        只有能**解析出数字**且数值越大越好的规格才下结论
+        （续航、亮度、功率、分辨率）。像"防水等级 IPX4"、"接口 USB-C x2"
+        这种无法通用比较的，只列值不下结论。
+        """
+        # 越大越好的规格关键词
+        bigger_better = ("续航", "亮度", "功率", "电池", "容量", "流明", "瓦", "小时")
+        # 越小越好的规格关键词（数值越小越好）
+        smaller_better = ("重量", "尺寸", "厚度")
+
+        for dim in dimensions:
+            name = dim["dimension"]
+            numeric: list[tuple[dict[str, Any], float]] = []
+            for item, value in zip(items, dim["values"]):
+                if value is None:
+                    continue
+                parsed = _extract_number(str(value))
+                if parsed is None:
+                    continue
+                numeric.append((item, parsed))
+
+            if len(numeric) < 2:
+                continue
+
+            is_bigger = any(k in name for k in bigger_better)
+            is_smaller = any(k in name for k in smaller_better)
+            if not (is_bigger or is_smaller):
+                continue
+
+            if is_bigger:
+                best = max(numeric, key=lambda pair: pair[1])
+                worst = min(numeric, key=lambda pair: pair[1])
+                better, worse = best, worst
+                direction = "更高"
+            else:
+                best = min(numeric, key=lambda pair: pair[1])
+                worst = max(numeric, key=lambda pair: pair[1])
+                better, worse = best, worst
+                direction = "更低"
+
+            if better[1] == worse[1]:
+                highlights[name] = f"各商品该指标相同（{better[0]['specs'].get(name)}）"
+            else:
+                highlights[name] = (
+                    f"{better[0]['name']} 的「{name}」{direction}（{better[0]['specs'].get(name)}），"
+                    f"{worse[0]['name']} 为 {worse[0]['specs'].get(name)}"
+                )
 
 
 class MockOrderAdapter(OrderPort):

@@ -112,3 +112,23 @@ def get_vector_store():
         collection_name=COLLECTION_NAME,
         pre_delete_collection=False,  # 关键：不要删库！
     )
+
+
+def get_product_vector_store():
+    """返回商品知识集合（`product_knowledge`）的只读 PGVector 对象。
+
+    阶段 8：商品说明文档拆成了独立集合。**同样不预删除** ——
+    与客服集合一样的理由：预删除意味着"索引失败 = 知识库清空"。
+
+    注意这里的集合名**必须**与索引端一致 ——
+    两边写错集合名会导致"写进去了但查不到"。
+    索引端用的是 `app.rag.indexer.PRODUCT_COLLECTION_NAME`。
+    """
+    from app.rag.indexer import PRODUCT_COLLECTION_NAME
+
+    return PGVector(
+        embeddings=DashScopeEmbedding(),
+        connection=PG_CONN_STR,
+        collection_name=PRODUCT_COLLECTION_NAME,
+        pre_delete_collection=False,  # 关键：不要删库！
+    )

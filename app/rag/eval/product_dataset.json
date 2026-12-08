@@ -1,0 +1,41 @@
+{
+  "name": "support-agent-rag-product",
+  "cases": [
+    {
+      "id": "product-compare-headphones",
+      "query": "星云 Pro 和星云 Air 这两款耳机有什么区别？",
+      "relevant_docs": ["product_specs.md"],
+      "k": 3
+    },
+    {
+      "id": "product-compare-projector",
+      "query": "便携投影仪 X2 和 Mini 选哪个？",
+      "relevant_docs": ["product_specs.md"],
+      "k": 3
+    },
+    {
+      "id": "product-spec-noise-cancel",
+      "query": "星云 Pro 无线降噪耳机的降噪深度是多少？续航多长？",
+      "relevant_docs": ["product_specs.md"],
+      "k": 3
+    },
+    {
+      "id": "product-spec-charger",
+      "query": "远山 65W 氮化镓充电器支持什么协议？接口有几个？",
+      "relevant_docs": ["product_specs.md"],
+      "k": 3
+    },
+    {
+      "id": "product-compat-iphone",
+      "query": "耳机支持 iPhone 吗？兼容哪些机型？",
+      "relevant_docs": ["product_specs.md"],
+      "k": 3
+    },
+    {
+      "id": "product-projector-brightness",
+      "query": "投影仪的分辨率和亮度是多少？",
+      "relevant_docs": ["product_specs.md"],
+      "k": 3
+    }
+  ]
+}

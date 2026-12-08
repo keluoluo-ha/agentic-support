@@ -8,3 +8,16 @@ cases:
   plan-price: Hit@k=1 RR=1.0000 Recall@k=1.0000
   reset-password: Hit@k=1 RR=1.0000 Recall@k=1.0000
   api-401: Hit@k=1 RR=1.0000 Recall@k=1.0000
+
+dataset: support-agent-rag-product
+cases: 6
+Hit@k: 1.0000
+MRR: 1.0000
+Recall@k: 1.0000
+cases:
+  product-compare-headphones: Hit@k=1 RR=1.0000 Recall@k=1.0000
+  product-compare-projector: Hit@k=1 RR=1.0000 Recall@k=1.0000
+  product-spec-noise-cancel: Hit@k=1 RR=1.0000 Recall@k=1.0000
+  product-spec-charger: Hit@k=1 RR=1.0000 Recall@k=1.0000
+  product-compat-iphone: Hit@k=1 RR=1.0000 Recall@k=1.0000
+  product-projector-brightness: Hit@k=1 RR=1.0000 Recall@k=1.0000

@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # 知识集合名（索引端与读取端共用同一份定义）
 COLLECTION_NAME = "rag_knowledge"
-# 产品集合（后续扩展，登记即用）
+# 商品集合（阶段 8：把商品说明文档拆成独立集合）
 PRODUCT_COLLECTION_NAME = "product_knowledge"
 
 # 知识分类
@@ -73,6 +73,44 @@ SOURCE_CATEGORY_MAP: dict[str, str] = {
     "service_scripts.md": CATEGORY_AFTER_SALES,
     "technical_support.md": CATEGORY_FAQ,
     "product_faq.md": CATEGORY_FAQ,
+}
+
+# ---------------------------------------------------------------------------
+# 集合划分（阶段 8.2）
+# ---------------------------------------------------------------------------
+# 任务书 8.2：「把商品说明文档整理为独立的商品知识集合」。
+#
+# 哪些文档进商品集合
+# ------------------
+# **产品说明类**的知识进 `product_knowledge`：
+#   - `product_specs.md` —— 商品参数与功能说明（新建）
+#
+# **刻意不进**商品集合的：
+#   - `pricing_plan.md`（资费套餐）—— 这是**订阅服务的价格**，
+#     不是**商品的售价**。用户问"专业版多少钱"要的是套餐条款，
+#     而"耳机多少钱"要的是商品价格。两者混在一起会让检索
+#     把"299 元/月"当成耳机价格回答出去 —— 这是**事实性错误**。
+#   - `technical_support.md`（故障排查）—— 讲的是"系统坏了怎么修"，
+#     不是商品本身。
+#   - `return_policy.md` / `account_security.md` / `service_scripts.md`
+#     —— 政策、账号、话术，与商品无关。
+#
+# 集合隔离的意义
+# --------------
+# 1. **商品问答不受政策文档干扰** —— 检索"耳机参数"时，
+#    政策类文档的相似度会把正确结果挤出去；
+# 2. **商品知识可以独立演进** —— 商品目录变了只重建商品集合，
+#    不用动客服知识集合；
+# 3. **评测能分别归因** —— 拆开后能分别评两个集合的检索质量，
+#    知道是"集合本身没内容"还是"被别的文档挤掉了"。
+PRODUCT_COLLECTION_SOURCES: frozenset[str] = frozenset({
+    "product_specs.md",
+})
+
+# 集合名 -> 该集合包含的来源文件（None = 全部）
+COLLECTION_SOURCES: dict[str, frozenset[str] | None] = {
+    COLLECTION_NAME: None,                      # 全部（排除商品集合的文件）
+    PRODUCT_COLLECTION_NAME: PRODUCT_COLLECTION_SOURCES,
 }
 
 # 文档标题里出现的分类线索（文件名没登记时按标题判断）
@@ -214,8 +252,45 @@ class KnowledgeIndexer:
         return self._splitter
 
     # -- 文档装载 -----------------------------------------------------------
+    def _available_sources(self) -> set[str]:
+        """文档目录里所有可用的来源文件名。"""
+        if not self.doc_dir.exists():
+            return set()
+        return {p.name for p in self.doc_dir.rglob("*.md") if p.is_file()}
+
+    def _is_allowed(self, source: str) -> bool:
+        """某个来源文件是否属于本集合。
+
+        规则
+        ----
+        - 本集合有**显式清单**（如商品集合）-> 只收清单里的；
+        - 本集合**没有显式清单**（如客服集合）-> 收**除其它集合独占的
+          之外的全部**文件。
+
+        为什么客服集合不是"全都收"
+        ------------------------
+        如果客服集合也收下 `product_specs.md`，那商品规格会被索引两遍
+        （两个集合各一份）—— 检索时去重能兜住，但向量库里的冗余
+        数据会让"这个集合到底装了什么"变得不可查。
+        """
+        explicit = COLLECTION_SOURCES.get(self.collection)
+        if explicit is not None:
+            return source in explicit
+
+        # 本集合无显式清单 -> 排除其它集合独占的文件
+        exclusive: set[str] = set()
+        for name, sources in COLLECTION_SOURCES.items():
+            if name != self.collection and sources:
+                exclusive.update(sources)
+        return source not in exclusive
+
     def load_documents(self) -> list[Any]:
-        """加载并切分文档，写入 category / source / section / keywords 元数据。"""
+        """加载并切分文档，写入 category / source / section / keywords 元数据。
+
+        **只加载属于本集合的文件** —— 这是"集合隔离"的关键：
+        商品集合的索引里不该出现退换货政策，
+        客服知识集合的索引里也不该出现商品规格。
+        """
         from langchain_community.document_loaders import TextLoader
 
         from app.rag.keyword_enricher import MyKeywordEnricher
@@ -230,6 +305,11 @@ class KnowledgeIndexer:
         for file_path in sorted(self.doc_dir.rglob("*.md")):
             if not file_path.is_file():
                 continue
+            if not self._is_allowed(file_path.name):
+                logger.info(
+                    "skip doc not in collection=%s source=%s", self.collection, file_path.name
+                )
+                continue
             logger.info("loading knowledge doc: %s", file_path.name)
             loader = TextLoader(str(file_path), encoding="utf_8")
             raw_docs = loader.load()
@@ -242,6 +322,8 @@ class KnowledgeIndexer:
                 metadata["category"] = infer_category(file_path.name, content)
                 metadata["section"] = infer_section(content)
                 metadata["keywords"] = enricher.extract_keywords(content)
+                # 集合名也写进元数据 —— 排查"这条知识在哪个集合"时有用
+                metadata["collection"] = self.collection
                 document.metadata = metadata
 
             all_docs.extend(split_docs)
@@ -281,7 +363,12 @@ class KnowledgeIndexer:
         返回索引清单。
         """
         docs = self.load_documents()
-        sources = sorted({p.name for p in self.doc_dir.rglob("*.md")}) if self.doc_dir.exists() else []
+        sources = sorted(
+            {
+                p.name for p in self.doc_dir.rglob("*.md")
+                if self._is_allowed(p.name)
+            }
+        ) if self.doc_dir.exists() else []
         manifest = self.build_manifest(docs, sources, recreated=recreate)
 
         if not docs:
@@ -336,8 +423,18 @@ def main() -> None:
 
     用法::
 
-        python -m app.rag.indexer             # 增量（默认，不清库）
+        python -m app.rag.indexer             # 增量索引客服集合（默认，不清库）
         python -m app.rag.indexer --recreate  # 全量重建（会清空集合）
+        python -m app.rag.indexer --all       # 索引**所有**集合（阶段 8）
+        python -m app.rag.indexer --collection product_knowledge
+
+    --all 的意义
+    -----------
+    阶段 8 拆出了独立的商品知识集合。两个集合**必须分别索引** ——
+    集合隔离的前提就是"索引时只放本集合的文件"。
+
+    索引顺序建议先客服集合后商品集合（或反之都行）——
+    两个集合的 store 是独立的，互不影响。
     """
     import argparse
 
@@ -352,7 +449,19 @@ def main() -> None:
         default=COLLECTION_NAME,
         help=f"集合名（默认 {COLLECTION_NAME}）",
     )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="索引所有已登记的集合",
+    )
     args = parser.parse_args()
+
+    if args.all:
+        for collection in COLLECTION_SOURCES:
+            indexer = KnowledgeIndexer(collection=collection)
+            manifest = indexer.index(recreate=args.recreate)
+            print(f"索引完成: {manifest.to_dict()}")
+        return
 
     indexer = KnowledgeIndexer(collection=args.collection)
     manifest = indexer.index(recreate=args.recreate)

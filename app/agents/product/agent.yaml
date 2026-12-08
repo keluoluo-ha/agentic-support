@@ -1,0 +1,100 @@
+# 商品 Agent 规格（阶段 8）
+#
+# 用途：处理**商品维度**的咨询 —— 找商品、看规格、比价格、比参数。
+#
+# 与其它 Agent 的分工
+# ------------------
+# - ProductAgent        —— 商品这个"物"的事（搜索、详情、价格库存、横向对比）
+# - OrderFulfilmentAgent —— 订单这个"单"的事（查询、取消、退款、改地址、物流）
+# - CRMAgent            —— 客户这个"人"的事（档案、会员、联系方式、服务历史）
+#
+# 为什么商品对比要单独一个工具
+# --------------------------
+# 用户问"A 和 B 有什么区别"时，模型需要**逐个查**两遍详情再自己比对 ——
+# 但模型比对不可靠：
+# 1. 两个商品的规格维度**不完全对齐**（耳机有"降噪深度"，投影仪没有）；
+# 2. 逐次工具调用的结果在上下文里是**平铺**的，模型容易漏看某一项；
+# 3. "哪个更便宜""哪个续航更长"这类**跨商品的算术**，模型容易算错。
+#
+# 所以 `product_compare` 在 Port 层就把规格按维度对齐、并把能客观比较的
+# 维度（价格、库存、续航、亮度…）的结论算好 —— 模型只需要照着说。
+# 端口层刻意**不下**"哪个更好"的推荐 —— 那是主观判断，要结合用户需求。
+#
+# 数据域：public —— 商品信息对所有人可见，不需要归属校验。
+# 风险等级：low —— 全部是只读工具。
+
+name: ProductAgent
+description: 处理商品咨询（商品搜索、规格参数、价格库存、多商品横向对比、选购对比）
+version: 1.0.0
+
+tools:
+  - product_search
+  - product_get_detail
+  - product_get_price_stock
+  # 阶段 8：横向对比
+  - product_compare
+  - knowledge_base
+  - get_current_datetime
+  - ask_human
+  - terminate
+
+prompt_ids:
+  system: customer_service.system
+  next_step: customer_service.next_step
+  rereading: customer_service.rereading
+
+limits:
+  max_steps: 8
+  max_tool_calls: 12
+  tool_timeout: 30
+  total_timeout: 60
+
+# 商品数据是公开的
+data_scope: public
+# 全部只读
+risk: low
+
+domains:
+  - product
+
+# 规则路由关键词
+#
+# 注意与 OrderFulfilmentAgent 的区分：
+# "退款""取消订单"归订单域，**不能**出现在这里 ——
+# 否则"我要退款"会被路由到商品域，答成商品问题。
+keywords:
+  - 商品
+  - 产品
+  - 款式
+  - 型号
+  - 参数
+  - 规格
+  - 配置
+  - 多少钱
+  - 价格
+  - 售价
+  - 多少钱
+  - 优惠
+  - 折扣
+  - 活动价
+  - 有货
+  - 现货
+  - 库存
+  - 对比
+  - 比较
+  - 区别
+  - 哪个好
+  - 选哪个
+  - 怎么选
+  - 值不值
+  - 耳机
+  - 投影仪
+  - 充电器
+  - 推荐
+
+intents:
+  - "(对比|比较).*(和|与|vs|VS)"
+  - "(哪个|哪款).*(好|便宜|值得|划算)"
+  - "(区别|差异).*(是|在哪)"
+  - ".*(多少钱|价格|售价|报价)"
+  - "(有没有货|有现货|有库存)"

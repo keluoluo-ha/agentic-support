@@ -218,6 +218,50 @@ class PriceStock:
 
 
 @dataclass
+class ProductComparison:
+    """多商品横向对比（阶段 8.1）。
+
+    对比结果的结构刻意做成**"按维度对齐"**而不是"按商品平铺"：
+
+    - 平铺（每个商品一个对象）适合**展示**，但模型很难看出
+      "A 比 B 贵多少"、"哪个续航更长"；
+    - 按维度对齐（每个维度一行，列出各商品的值）适合**比较**，
+      ���型拿到就能直接说"A 降噪更深，B 更便宜"。
+
+    所以这里两者都给：`items` 是商品列表（平铺，给模型补充细节用），
+    `dimensions` 是对齐后的维度表（比较的主结构）。
+
+    维度怎么来
+    ----------
+    规格（specs）的 key 在同品类商品间**高度一致**（耳机都有"续航"、
+    "蓝牙版本"），所以取**所有商品 specs key 的并集**作为维度列表，
+    缺失的值填 `None`。
+
+    为什么不用"只有所有商品都有的维度"
+    ----------------------------------
+    因为**缺失本身就是信息** —— "投影仪 X2 没有投影分辨率这项"，
+    或者反过来：某商品多一项独有规格，是它更贵的理由。
+    如果只取交集，这些信息会被丢掉，模型就答不出
+    "X2 比 Mini 多了什么"。
+    """
+
+    items: list[dict[str, Any]] = field(default_factory=list)
+    dimensions: list[dict[str, Any]] = field(default_factory=list)
+    # 逐维度的"谁更优"结论（由适配器计算，模型可直接引用）
+    highlights: dict[str, str] = field(default_factory=dict)
+    # 参与对比但未找到的商品 ID
+    missing: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "items": list(self.items),
+            "dimensions": list(self.dimensions),
+            "highlights": dict(self.highlights),
+            "missing": list(self.missing),
+        }
+
+
+@dataclass
 class Order:
     """订单（已脱敏）。"""
 
@@ -349,6 +393,24 @@ class ProductPort(Protocol):
 
     def get_price_stock(self, product_id: str) -> PortResult:
         """查价格与库存。"""
+        ...
+
+    def compare_products(self, product_ids: list[str]) -> PortResult:
+        """横向对比多个商品（阶段 8.1）。
+
+        返回 `ProductComparison` —— 按维度对齐的结构，
+        让模型能直接说"A 比 B 贵多少 / 哪个续航更长"。
+
+        语义约定
+        --------
+        - **部分存在也算成功**：只要有**一个**商品找到就返回 ok，
+          找不到的那些进 `missing`。全都不存在才返回 `not_found`。
+          为什么不全失败：用户问"对比 A 和 B"时，如果 A 下架了，
+          正确回答是"B 的参数是这样，A 我查不到"，
+          而不是"对比失败"。
+        - **不跨品类硬比**：维度表会把不共有的规格留空，
+          由模型去解读，不在这里下结论。
+        """
         ...
 
 

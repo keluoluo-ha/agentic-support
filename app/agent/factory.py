@@ -61,6 +61,7 @@ BUSINESS_TOOL_NAMES: tuple[str, ...] = (
     "product_search",
     "product_get_detail",
     "product_get_price_stock",
+    "product_compare",
     "order_get",
     "order_list_recent",
     "order_get_status",
@@ -101,6 +102,8 @@ TOOL_FACTORIES: dict[str, str] = {
     "product_search": "app.tools.ProductTools:ProductSearchTool",
     "product_get_detail": "app.tools.ProductTools:ProductGetDetailTool",
     "product_get_price_stock": "app.tools.ProductTools:ProductGetPriceStockTool",
+    # 阶段 8：商品对比
+    "product_compare": "app.tools.ProductTools:ProductCompareTool",
     "order_get": "app.tools.OrderTools:OrderGetTool",
     "order_list_recent": "app.tools.OrderTools:OrderListRecentTool",
     "order_get_status": "app.tools.OrderTools:OrderGetStatusTool",

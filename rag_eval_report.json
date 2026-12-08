@@ -1,53 +1,120 @@
 {
-  "dataset_name": "support-agent-rag-smoke",
-  "case_count": 4,
-  "hit_at_k": 1.0,
-  "mrr": 1.0,
-  "recall_at_k": 1.0,
-  "cases": [
-    {
-      "case_id": "refund-policy",
+  "collections": {
+    "rag_knowledge": {
+      "dataset_name": "support-agent-rag-smoke",
+      "case_count": 4,
       "hit_at_k": 1.0,
-      "reciprocal_rank": 1.0,
+      "mrr": 1.0,
       "recall_at_k": 1.0,
-      "retrieved_docs": [
-        "return_policy.md",
-        "service_scripts.md",
-        "pricing_plan.md"
+      "cases": [
+        {
+          "case_id": "refund-policy",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "return_policy.md",
+            "service_scripts.md",
+            "pricing_plan.md"
+          ]
+        },
+        {
+          "case_id": "plan-price",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "pricing_plan.md",
+            "product_faq.md",
+            "technical_support.md"
+          ]
+        },
+        {
+          "case_id": "reset-password",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "account_security.md",
+            "product_faq.md",
+            "technical_support.md"
+          ]
+        },
+        {
+          "case_id": "api-401",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "technical_support.md",
+            "product_faq.md",
+            "account_security.md"
+          ]
+        }
       ]
     },
-    {
-      "case_id": "plan-price",
+    "product_knowledge": {
+      "dataset_name": "support-agent-rag-product",
+      "case_count": 6,
       "hit_at_k": 1.0,
-      "reciprocal_rank": 1.0,
+      "mrr": 1.0,
       "recall_at_k": 1.0,
-      "retrieved_docs": [
-        "pricing_plan.md",
-        "product_faq.md",
-        "technical_support.md"
-      ]
-    },
-    {
-      "case_id": "reset-password",
-      "hit_at_k": 1.0,
-      "reciprocal_rank": 1.0,
-      "recall_at_k": 1.0,
-      "retrieved_docs": [
-        "account_security.md",
-        "product_faq.md",
-        "technical_support.md"
-      ]
-    },
-    {
-      "case_id": "api-401",
-      "hit_at_k": 1.0,
-      "reciprocal_rank": 1.0,
-      "recall_at_k": 1.0,
-      "retrieved_docs": [
-        "technical_support.md",
-        "product_faq.md",
-        "account_security.md"
+      "cases": [
+        {
+          "case_id": "product-compare-headphones",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "product_specs.md"
+          ]
+        },
+        {
+          "case_id": "product-compare-projector",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "product_specs.md"
+          ]
+        },
+        {
+          "case_id": "product-spec-noise-cancel",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "product_specs.md"
+          ]
+        },
+        {
+          "case_id": "product-spec-charger",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "product_specs.md"
+          ]
+        },
+        {
+          "case_id": "product-compat-iphone",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "product_specs.md"
+          ]
+        },
+        {
+          "case_id": "product-projector-brightness",
+          "hit_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "recall_at_k": 1.0,
+          "retrieved_docs": [
+            "product_specs.md"
+          ]
+        }
       ]
     }
-  ]
+  }
 }

@@ -58,6 +58,8 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "product_search",
         "product_get_detail",
         "product_get_price_stock",
+        # 阶段 8：商品对比
+        "product_compare",
         "order_get",
         "order_list_recent",
         "order_get_status",
@@ -86,6 +88,8 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "product_search",
         "product_get_detail",
         "product_get_price_stock",
+        # 阶段 8：商品对比
+        "product_compare",
         "order_get",
         "order_list_recent",
         "order_get_status",
@@ -113,6 +117,8 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "product_search",
         "product_get_detail",
         "product_get_price_stock",
+        # 阶段 8：商品对比
+        "product_compare",
         "order_get",
         "order_list_recent",
         "order_get_status",
@@ -305,6 +311,13 @@ BUSINESS_TOOL_METADATA: dict[str, ToolMetadata] = {
     "product_get_price_stock": ToolMetadata(
         name="product_get_price_stock", category=CATEGORY_BUSINESS,
         description="查询商品价格与库存", read_only=True, timeout=10.0,
+        data_scope=DATA_SCOPE_PUBLIC, required_permissions=["product.read"],
+    ),
+    # -- 商品对比（阶段 8.1） --
+    "product_compare": ToolMetadata(
+        name="product_compare", category=CATEGORY_BUSINESS,
+        description="横向对比多个商品的规格、价格与库存",
+        read_only=True, timeout=15.0,
         data_scope=DATA_SCOPE_PUBLIC, required_permissions=["product.read"],
     ),
     # -- 订单（归属校验） --

@@ -197,10 +197,24 @@ class UnifiedRetriever:
 
     # -- 集合装载 -----------------------------------------------------------
     def _default_stores(self) -> dict[str, VectorStoreLike]:
-        """默认集合：只接客服知识集合 `rag_knowledge`。
+        """默认集合：接客服知识集合 + 商品知识集合。
 
-        2026-12：情感集合 `love_knowledge` 已移除。
-        后续新增商品知识集合时，在此登记即可（多集合检索能力保留）。
+        阶段 8：商品说明文档拆成了独立的 `product_knowledge` 集合，
+        这里**两个集合都接上** —— 检索层本来就是多集合设计，
+        现在是第一次真正用起来。
+
+        为什么要同时接两个
+        ------------------
+        因为**用户的问题不落在集合边界上**：
+        "星云 Pro 多少钱" -> 商品集合（商品价格）
+        "专业版多少钱"   -> 客服集合（套餐资费）
+        "耳机买完能退吗" -> 客服集合（退换货政策）
+
+        集合隔离解决的是"**索引时不该混**"（商品集合里没有政策文档），
+        检索时**多集合召回**解决的是"**问题可能落在任一集合**"。
+        两件事不矛盾 —— 索引端隔离保证精度，检索端并行保证召回。
+
+        某个集合加载失败不影响其它集合 —— 单个集合挂掉不该让整个检索瘫掉。
         """
         stores: dict[str, VectorStoreLike] = {}
         try:
@@ -209,12 +223,22 @@ class UnifiedRetriever:
             stores["rag_knowledge"] = get_vector_store()
         except Exception:
             logger.exception("load rag_knowledge store failed")
+        try:
+            from app.rag.vector_store import get_product_vector_store
+
+            stores["product_knowledge"] = get_product_vector_store()
+        except Exception:
+            logger.exception("load product_knowledge store failed")
         return stores
 
     def stores(self) -> dict[str, VectorStoreLike]:
         if self._stores is None:
             self._stores = self._default_stores()
         return self._stores
+
+    def collections(self) -> list[str]:
+        """当前接了哪些集合。"""
+        return list(self.stores().keys())
 
     # -- 检索 ---------------------------------------------------------------
     def retrieve(
