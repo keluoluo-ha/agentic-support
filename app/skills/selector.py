@@ -254,6 +254,18 @@ class SkillSelector:
         return llm_selection
 
     # -- 跨域识别（阶段 3.2）------------------------------------------------
+    def detect_domains(self, text: str) -> list[str]:
+        """独立命中了哪些业务域（公开入口）。
+
+        阶段 6 的 Runner 用它在**执行前**判断"是不是跨域问题"，
+        以便自动切换到 Multi 模式 —— 这个判断必须发生在
+        Agent 跑起来之前，所以不能依赖 Agent 执行后的 `execution.is_cross_domain`。
+
+        只走规则通道（零 LLM 调用）—— 路由判断不该有额外的模型开销与延迟。
+        """
+        scored = self.rule_scores(text)
+        return self._detect_domains(scored)
+
     def _detect_domains(
         self,
         scored: list[tuple[SkillMetadata, int, list[str]]],

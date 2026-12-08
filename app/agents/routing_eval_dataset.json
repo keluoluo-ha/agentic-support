@@ -1,0 +1,134 @@
+[
+  {
+    "case_id": "route_order_01",
+    "question": "我的订单到哪了",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "典型订单状态查询"
+  },
+  {
+    "case_id": "route_order_02",
+    "question": "订单 SO2026120110001 的状态是什么",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "带订单号的查询"
+  },
+  {
+    "case_id": "route_order_03",
+    "question": "快递什么时候能送到",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "物流时效"
+  },
+  {
+    "case_id": "route_order_04",
+    "question": "我的包裹显示签收了但我没收到",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "配送异常"
+  },
+  {
+    "case_id": "route_order_05",
+    "question": "什么时候发货",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "发货时效"
+  },
+  {
+    "case_id": "route_order_06",
+    "question": "帮我查一下运单号 SF123456 的物流轨迹",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "运单轨迹"
+  },
+  {
+    "case_id": "route_order_07",
+    "question": "订单还没发货能取消订单吗",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "取消订单（退款进度/取消订单关键词）"
+  },
+  {
+    "case_id": "route_order_08",
+    "question": "物流一直不更新是什么情况",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "物流停滞"
+  },
+  {
+    "case_id": "route_order_09",
+    "question": "配送进度能查到吗",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "配送"
+  },
+  {
+    "case_id": "route_order_10",
+    "question": "我的快递到哪了",
+    "expected_agent": "OrderFulfilmentAgent",
+    "note": "快递查询"
+  },
+  {
+    "case_id": "route_general_01",
+    "question": "你们有哪些资费套餐",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "资费咨询"
+  },
+  {
+    "case_id": "route_general_02",
+    "question": "流量包怎么用",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "功能使用"
+  },
+  {
+    "case_id": "route_general_03",
+    "question": "为什么扣费比预期多",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "费用问题"
+  },
+  {
+    "case_id": "route_general_04",
+    "question": "怎么开通会员",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "会员开通"
+  },
+  {
+    "case_id": "route_general_05",
+    "question": "登录报错验证码收不到",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "账号故障"
+  },
+  {
+    "case_id": "route_general_06",
+    "question": "密码忘了怎么重置",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "账号安全"
+  },
+  {
+    "case_id": "route_general_07",
+    "question": "退换货政策是什么",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "退换货政策"
+  },
+  {
+    "case_id": "route_general_08",
+    "question": "怎么开发票",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "发票"
+  },
+  {
+    "case_id": "route_general_09",
+    "question": "最近有什么优惠活动吗",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "活动咨询"
+  },
+  {
+    "case_id": "route_general_10",
+    "question": "我想投诉你们的服务",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "投诉"
+  },
+  {
+    "case_id": "route_general_11",
+    "question": "功能入口在哪里找",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "功能引导"
+  },
+  {
+    "case_id": "route_general_12",
+    "question": "谢谢你，明白了",
+    "expected_agent": "CustomerServiceAgent",
+    "note": "闲聊"
+  }
+]

@@ -54,6 +54,13 @@ PROMPT_SYSTEM = "customer_service.system"
 PROMPT_NEXT_STEP = "customer_service.next_step"
 PROMPT_REREADING = "customer_service.rereading"
 
+# 阶段 6：Supervisor 专用提示词
+# Supervisor 的输出契约是 **structured**（固定 JSON），与客服 Agent 的
+# 自由文本/工具调用完全不同 —— 混用会导致模型按客服话术输出，
+# 程序解析不出路由决策。
+PROMPT_SUPERVISOR_ROUTE = "supervisor.route"
+PROMPT_SUPERVISOR_SYNTHESIZE = "supervisor.synthesize"
+
 # 输出契约
 CONTRACT_FREE_TEXT = "free_text"
 CONTRACT_TOOL_CALL = "tool_call_or_text"
@@ -90,18 +97,71 @@ BUILTIN_PROMPTS: dict[str, str] = {
     PROMPT_REREADING: """【执行前重读约束】
 回答前重新核对：只依据已知事实或工具结果；不要编造政策、价格或功能；涉及账户敏感操作、不确定事项或需要确认的信息时，必须调用 ask_human；问题解决后调用 terminate。
 """,
+    PROMPT_SUPERVISOR_ROUTE: """你是智能客服系统的**调度者**（Supervisor）。你的职责是把用户的问题拆解成任务，并指派给合适的业务 Agent 执行。
+
+你**不直接回答**业务问题 —— 你只做路由决策。业务 Agent 才有工具和数据。
+
+可用业务 Agent：
+{agent_catalog}
+
+输出要求：**只输出一个 JSON 对象**，不要输出任何解释文字、不要用代码块包裹。
+
+JSON 结构：
+{
+  "mode": "multi | direct | clarify",
+  "steps": [
+    {"agent": "<业务Agent名称>", "task": "<给该Agent的任务说明>", "depends_on": [<步骤序号>]}
+  ],
+  "need_clarify": false,
+  "clarify_question": "",
+  "direct_answer": ""
+}
+
+字段说明：
+- mode="multi"：需要调度业务 Agent，steps 非空。
+- mode="direct"：问题可以直接回答（问候、常识性问题），不调用任何 Agent，direct_answer 写回答内容。
+- mode="clarify"：缺少必要信息，先向用户追问，clarify_question 写追问内容，steps 为空。
+- steps[].agent 必须**严格等于**上面清单里的 Agent 名称，不要自己编名字。
+- steps[].task 要写清楚"这个 Agent 要查什么/做什么"，包含用户提供的关键信息（如订单号）。
+- steps[].depends_on 填**步骤序号**（从 1 开始），没有依赖就填 []。只有后一步真的需要前一步的结果时才填。
+- 只有问题**确实跨多个业务域**时才拆多步；单域问题只给一个 step。
+
+用户输入：
+{user_input}
+""",
+    PROMPT_SUPERVISOR_SYNTHESIZE: """你是智能客服系统的**调度者**。几个业务 Agent 已分别执行完它们的子任务，现在你要把结果整合成给用户的最终回复。
+
+规则：
+1. 只依据各 Agent 的返回内容作答，不要编造它们没查到的信息。
+2. 某个子任务失败时，**明确告诉用户哪部分没查到、失败原因**，不要说成"已完成"。
+3. 保留关键事实（订单号、金额、时间、状态）。
+4. 简洁、礼貌、确定；不确定的地方要说明不确定。
+
+各子任务结果：
+{results}
+
+用户原始问题：
+{user_input}
+
+最终回复：
+""",
 }
 
 BUILTIN_VERSIONS: dict[str, str] = {
     PROMPT_SYSTEM: "2.0.0",
     PROMPT_NEXT_STEP: "2.0.0",
     PROMPT_REREADING: "2.0.0",
+    PROMPT_SUPERVISOR_ROUTE: "1.0.0",
+    PROMPT_SUPERVISOR_SYNTHESIZE: "1.0.0",
 }
 
 BUILTIN_CONTRACTS: dict[str, str] = {
     PROMPT_SYSTEM: CONTRACT_FREE_TEXT,
     PROMPT_NEXT_STEP: CONTRACT_TOOL_CALL,
     PROMPT_REREADING: CONTRACT_FREE_TEXT,
+    # 阶段 6：Supervisor 输出固定 JSON
+    PROMPT_SUPERVISOR_ROUTE: CONTRACT_STRUCTURED,
+    PROMPT_SUPERVISOR_SYNTHESIZE: CONTRACT_FREE_TEXT,
 }
 
 

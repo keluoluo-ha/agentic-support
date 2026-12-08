@@ -54,6 +54,7 @@ from app.agent.context import execution_context
 from app.agent.customer_service_agent import CustomerServiceAgent
 from app.agent.factory import AgentFactory
 from app.agent.harness import AgentHarness, HarnessLimits
+from app.agent.exceptions import friendly_user_message
 from app.agent.task_store import AgentTaskStore
 from app.agent.trace import StepKind, hash_prompt
 from app.agent.trace_store import AgentTraceStore
@@ -79,6 +80,12 @@ DEFAULT_HISTORY_ROUNDS = 6
 DEFAULT_HISTORY_MESSAGES = DEFAULT_HISTORY_ROUNDS * 2
 
 
+# 运行模式常量（阶段 6）
+MODE_SINGLE = "single"
+MODE_MULTI = "multi"
+VALID_MODES = (MODE_SINGLE, MODE_MULTI)
+
+
 @dataclass
 class RunRequest:
     """一次 Agent 执行请求。"""
@@ -94,6 +101,14 @@ class RunRequest:
     history_rounds: int = DEFAULT_HISTORY_ROUNDS
     # 是否写回长期记忆
     persist_memory: bool = True
+    # 运行模式（阶段 6）："single"（默认）| "multi" | None（未传）
+    #
+    # **不传时行为与改造前完全一致**（single）—— 这是任务书的硬要求。
+    # None 表示"未传"，与显式 "single" 不同：
+    # 未传时 Runner 会看跨域信号决定，显式 single 则强制单 Agent。
+    mode: str | None = MODE_SINGLE
+    # 跨域信号（阶段 3.2 的 Skill 选择结果）：为 True 时自动切 Multi
+    is_cross_domain: bool = False
 
 
 @dataclass
@@ -367,6 +382,51 @@ class AgentRunner:
         return ctx
 
     # -- 对外 ---------------------------------------------------------------
+    def resolve_mode(self, request: RunRequest) -> str:
+        """决定这次执行走哪个模式。
+
+        优先级（**显式优先**）：
+        1. 请求显式指定 `mode=multi` -> Multi
+        2. 请求显式指定 `mode=single` -> Single（**显式 single 优先于跨域信号**）
+        3. 未指定 + 跨域信号 -> Multi
+        4. 未指定 + 无跨域信号 -> Single（默认，行为与改造前一致）
+
+        为什么"显式 single 优先"：跨域自动切换是**启发式**，
+        它会误判；而调用方明确说"用 Single"时，应当尊重调用方 ——
+        否则用户无法关掉这个行为。
+        """
+        mode = (request.mode or "").strip().lower()
+        if mode == MODE_MULTI:
+            return MODE_MULTI
+        if mode == MODE_SINGLE:
+            return MODE_SINGLE
+        if request.is_cross_domain or self._detect_cross_domain(request.message):
+            logger.info("auto switching to multi mode (cross domain signal)")
+            return MODE_MULTI
+        return MODE_SINGLE
+
+    @staticmethod
+    def _detect_cross_domain(message: str) -> bool:
+        """用 Skill 的规则通道判断"是不是跨域问题"。
+
+        阶段 3.2 的跨域识别原本发生在 Agent 跑起来之后
+        （`execution.is_cross_domain`），那时已经用的是 Single 路径 ——
+        要切 Multi 就必须**在执行前**判断，所以这里独立调一次规则通道。
+
+        走规则通道（零 LLM 调用）：路由判断不该有额外的模型开销与延迟。
+        规则不可用时返回 False（保守走 Single）。
+        """
+        try:
+            from app.skills.registry import get_customer_service_registry
+            from app.skills.selector import SkillSelector
+
+            selector = SkillSelector(get_customer_service_registry(), use_llm=False)
+            domains = selector.detect_domains(message or "")
+            return len(domains) >= 2
+        except Exception:
+            logger.exception("cross domain detection failed, falling back to single")
+            return False
+
     async def _run_events(self, request: RunRequest, sink: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
         """执行一次 Agent，产出统一事件流。
 
@@ -443,8 +503,109 @@ class AgentRunner:
 
     async def run_stream(self, request: RunRequest) -> AsyncIterator[dict[str, Any]]:
         """执行一次 Agent，产出统一事件流。"""
+        mode = self.resolve_mode(request)
+        if mode == MODE_MULTI:
+            async for event in self._run_multi_events(request):
+                yield event
+            return
         async for event in self._run_events(request, {}):
             yield event
+
+    # -- Multi 模式（阶段 6） ------------------------------------------------
+    async def _run_multi_events(
+        self, request: RunRequest
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Multi-Agent 模式：Supervisor 调度业务 Agent。
+
+        与 Single 模式的差别只在**谁来回答**：
+        - Single：CustomerServiceAgent 直接答；
+        - Multi：Supervisor 路由 → 子 Agent 执行 → 整合成最终回复。
+
+        事件协议**只新增、不改旧**：
+        - `plan` / `agent` 是阶段 6 新增的事件类型；
+        - `text` / `done` 的格式与原来完全一致（前端无感）。
+        """
+        from app.agents.supervisor import SupervisorAgent
+
+        run_id = request.run_id or str(uuid.uuid4())
+        supervisor = SupervisorAgent(
+            role=request.role or self.default_role,
+            llm=None,
+            limits=self.limits,
+        )
+
+        # 任务先建后跑 —— 与 Single 模式一致。
+        # （之前放在 finally 里，导致任务记录只有结束没有开始，
+        #   /ai/manus/tasks 查不到进行中的任务。）
+        AgentTaskStore.create(
+            run_id,
+            conversation_id=request.conversation_id,
+            user_id=request.user_id,
+            agent_name=supervisor.name,
+            status="RUNNING",
+        )
+
+        with execution_context(
+            task_id=run_id,
+            user_id=request.user_id,
+            conversation_id=request.conversation_id,
+            root_task_id=run_id,
+            agent_name=supervisor.name,
+        ):
+            status = "FINISHED"
+            try:
+                async for event in supervisor.run(
+                    request.message,
+                    root_task_id=run_id,
+                ):
+                    yield event
+            except Exception as exc:  # pragma: no cover - 兜底
+                logger.exception("multi mode run failed run_id=%s", run_id)
+                message = f"任务未能完成：{friendly_user_message(exc)}"
+                yield {"type": "text", "content": message}
+                yield {"type": "done", "status": "FAILED"}
+                status = "FAILED"
+            finally:
+                AgentTaskStore.update(
+                    run_id,
+                    status=status,
+                    result_summary=(supervisor.execution.answer or "")[:500] or None,
+                )
+                self._save_history_text(
+                    request.conversation_id,
+                    request.message,
+                    supervisor.execution.answer,
+                )
+
+    @staticmethod
+    def _save_history_text(
+        conversation_id: str | None, user_message: str, final_answer: str
+    ) -> bool:
+        """把本轮问答写回历史对话表（Multi 模式用）。
+
+        Single 模式走 `_save_history(agent, ...)`（从 agent 上取状态）；
+        Multi 模式没有单一 agent，所以直接用文本。
+        """
+        if not conversation_id:
+            return False
+        user_message = (user_message or "").strip()
+        final_answer = (final_answer or "").strip()
+        if not user_message and not final_answer:
+            return False
+        try:
+            from langchain_core.messages import AIMessage, HumanMessage
+
+            from app.chatmemory.MySQLChatMemory import MySqlChatMemory
+
+            history = MySqlChatMemory(session_id=conversation_id)
+            if user_message:
+                history.add_message(HumanMessage(content=user_message))
+            if final_answer:
+                history.add_message(AIMessage(content=final_answer))
+            return True
+        except Exception:
+            logger.exception("save chat history failed conversation_id=%s", conversation_id)
+            return False
 
     async def run(self, request: RunRequest) -> RunResult:
         """非流式执行一次 Agent（把事件流收敛成最终结果）。"""

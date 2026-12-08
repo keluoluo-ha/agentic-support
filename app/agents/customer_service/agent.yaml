@@ -1,0 +1,82 @@
+# 通用客服 Agent 规格（阶段 6）
+#
+# 用途：Supervisor 的**兜底目标**。
+#
+# 当规则路由没命中任何业务域、且模型路由也不可用时，问题交给这个 Agent ——
+# 它有知识库和全部只读工具，能处理大部分通用咨询（资费、功能说明、
+# 故障排查、闲聊）。
+#
+# 关键：**domains 为空** —— 它不属于任何业务域，所以不会被规则路由选中，
+# 只有在"没有更合适的专家"时才作为兜底。
+#
+# 2026-12：与阶段 5 的 OrderFulfilmentAgent 一致，只装配只读工具。
+# 阶段 7 会补写操作工具与确认流程。
+
+name: CustomerServiceAgent
+description: 处理通用客服咨询（资费套餐、产品功能、故障排查、退换货政策、闲聊等），在没有更专业业务 Agent 可用时作为兜底
+version: 1.0.0
+
+tools:
+  - knowledge_base
+  - web_search
+  - web_scraping
+  - get_current_datetime
+  - customer_get_profile
+  - customer_get_membership
+  - customer_list_service_history
+  - product_search
+  - product_get_detail
+  - product_get_price_stock
+  - ask_human
+  - terminate
+
+prompt_ids:
+  system: customer_service.system
+  next_step: customer_service.next_step
+  rereading: customer_service.rereading
+
+limits:
+  max_steps: 10
+  max_tool_calls: 20
+  tool_timeout: 30
+  total_timeout: 90
+
+# 通用 Agent 不碰特定业务域的数据 —— 归属校验由各 Port 自行处理
+data_scope: none
+risk: low
+
+# 注意：domains 故意留空（见文件头说明）
+domains: []
+
+# 规则路由关键词（阶段 6 的路由准确率评测要用）
+#
+# 通用兜底 Agent 的关键词必须**覆盖常见通用咨询**，否则规则通道
+# 只能靠"回退到通用 Agent"那条路径 —— 那条路径虽然能工作，
+# 但会让"通用域"和"其它域"的用例无法区分，评测数字失真。
+keywords:
+  - 资费
+  - 套餐
+  - 流量
+  - 费用
+  - 扣费
+  - 会员
+  - 功能
+  - 怎么用
+  - 如何
+  - 故障
+  - 报错
+  - 登录
+  - 账号
+  - 密码
+  - 退款
+  - 退换货
+  - 发票
+  - 活动
+  - 优惠
+  - 投诉
+  - 谢谢
+  - 您好
+
+intents:
+  - "(怎么|如何|怎样).*(用|开|办|开通|设置)"
+  - "(为什么|为啥).*(失败|不能|不了|没有)"

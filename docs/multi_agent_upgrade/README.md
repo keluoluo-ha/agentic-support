@@ -27,6 +27,7 @@
 | 阶段 3 | [STAGE3_REPORT.md](STAGE3_REPORT.md) | 提示词注册表 + Skill 领域拆分 + 记忆治理 + RAG 编排层 |
 | 阶段 4 | [STAGE4_REPORT.md](STAGE4_REPORT.md) | RequestContext + Port/Adapter + 业务工具 + 护栏 + 审计表 |
 | 阶段 5 | [STAGE5_REPORT.md](STAGE5_REPORT.md) | AgentRegistry + AgentSpec + AgentResult/PlanStep/PlanState + AgentAsTool + 任务层级字段 |
+| 阶段 6 | [STAGE6_REPORT.md](STAGE6_REPORT.md) | SupervisorAgent + 结构化路由 + 并行/顺序调度 + `mode` 参数与 plan/agent 事件 + 路由准确率评测 |
 
 ## 核心结论
 

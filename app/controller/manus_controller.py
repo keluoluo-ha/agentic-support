@@ -21,6 +21,11 @@ router = APIRouter()
 # 合法角色集合（customer / agent / admin）
 VALID_ROLES = (ROLE_CUSTOMER, ROLE_AGENT, ROLE_ADMIN)
 
+# 运行模式（阶段 6）
+MODE_SINGLE = "single"
+MODE_MULTI = "multi"
+VALID_MODES = (MODE_SINGLE, MODE_MULTI)
+
 
 def normalize_role(role: str | None) -> str:
     """把外部传入的 role 归一化为合法角色。
@@ -35,6 +40,22 @@ def normalize_role(role: str | None) -> str:
         return DEFAULT_ROLE
     candidate = str(role).strip().lower()
     return candidate if candidate in VALID_ROLES else DEFAULT_ROLE
+
+
+def normalize_mode(mode: str | None) -> str | None:
+    """归一化运行模式。
+
+    返回
+        None  —— 未传（**不传时行为与改造前一致**，由 Runner 决定走哪个模式）
+        "single" / "multi" —— 合法值
+        ""    —— 传了非法值（调用方据此返回 400）
+
+    未传与传错要区分，所以用 `""` 作非法值的哨兵。
+    """
+    if mode is None or str(mode).strip() == "":
+        return None
+    candidate = str(mode).strip().lower()
+    return candidate if candidate in VALID_MODES else ""
 
 
 class ManusReplyRequest(BaseModel):
@@ -53,11 +74,12 @@ async def chat_stream(
     replyType: str = None,
     userId: str = None,
     role: str = None,
+    mode: str = None,
 ):
     """SSE 流式对话。
 
     对外事件协议保持不变（前端 ai-love-uniapp 依赖）：
-      data: <文本增量>
+          data: <文本增量>
       event: ask_human / data: {...}
       event: done / data: {...}
 
@@ -74,11 +96,23 @@ async def chat_stream(
 
     ``role`` 参数保留在签名里是为了**不破坏前端**（前端仍在传），
     但它的值会被忽略 —— 记录一条 warning 便于发现异常调用。
+
+    阶段 6 新增 ``mode`` 参数
+    ------------------------
+    ``mode=single``（默认）/ ``mode=multi``。
+
+    **不传时行为与改造前完全一致**（single）—— 前端不改代码即可。
+    ``mode=multi`` 走 Supervisor 调度，并新增两类 SSE 事件：
+    ``plan``（计划）与 ``agent``（子 Agent 完成）。
     """
     if role and normalize_role(role) != DEFAULT_ROLE:
         logger.warning(
             "ignoring untrusted role parameter role=%s (forced to %s)", role, DEFAULT_ROLE
         )
+
+    normalized_mode = normalize_mode(mode)
+    if normalized_mode == "":
+        raise HTTPException(status_code=400, detail="mode 只能是 single 或 multi")
 
     runner = get_agent_runner()
     request = RunRequest(
@@ -87,6 +121,7 @@ async def chat_stream(
         user_id=userId,
         run_id=runId or str(uuid.uuid4()),
         role=DEFAULT_ROLE,  # 固定最低权限
+        mode=normalized_mode,
     )
 
     async def event_generator() -> AsyncIterator[str]:
@@ -100,6 +135,13 @@ async def chat_stream(
                     yield f"event: ask_human\ndata: {json.dumps(ask_event, ensure_ascii=False)}\n\n"
                 elif ev["type"] == "done":
                     yield f"event: done\ndata: {json.dumps({'status': 'FINISHED'})}\n\n"
+                # --- 阶段 6：Multi 模式新增事件 ---
+                elif ev["type"] == "plan":
+                    plan_event = {"runId": request.run_id, "chatId": chatId, **ev["data"]}
+                    yield f"event: plan\ndata: {json.dumps(plan_event, ensure_ascii=False)}\n\n"
+                elif ev["type"] == "agent":
+                    agent_event = {"runId": request.run_id, "chatId": chatId, **ev["data"]}
+                    yield f"event: agent\ndata: {json.dumps(agent_event, ensure_ascii=False)}\n\n"
         except Exception as exc:  # pragma: no cover - 兜底
             logger.exception("chat stream failed run_id=%s", request.run_id)
             detail = json.dumps({"detail": str(exc)}, ensure_ascii=False)
