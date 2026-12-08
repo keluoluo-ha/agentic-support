@@ -1,0 +1,28 @@
+{
+  "single": {
+    "mode": "single",
+    "total": 8,
+    "passed": 0,
+    "successRate": 0.0,
+    "avgLatencyMs": 1318.3,
+    "avgTokens": 0.0,
+    "avgSteps": 4.0,
+    "toolErrors": 0
+  },
+  "multi": {
+    "mode": "multi",
+    "total": 8,
+    "passed": 0,
+    "successRate": 0.0,
+    "avgLatencyMs": 5306.0,
+    "avgTokens": 0.0,
+    "avgSteps": 3.0,
+    "toolErrors": 0
+  },
+  "delta": {
+    "successRate": 0.0,
+    "avgLatencyMs": 3987.7,
+    "avgTokens": 0.0
+  },
+  "verdict": "通过率基本持平；平均耗时 +3988 ms；平均 token +0"
+}

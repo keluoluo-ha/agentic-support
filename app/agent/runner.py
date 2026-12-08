@@ -56,11 +56,12 @@ from app.agent.factory import AgentFactory
 from app.agent.harness import AgentHarness, HarnessLimits
 from app.agent.exceptions import friendly_user_message
 from app.agent.task_store import AgentTaskStore
-from app.agent.trace import StepKind, hash_prompt
+from app.agent.trace import AgentTrace, StepKind, hash_prompt
 from app.agent.trace_store import AgentTraceStore
+from app.agent.run_state_store import AgentRunState, run_state_store
 from app.guardrails import block_message, check_input
 from app.ports.request_context import RequestContext, request_context
-from app.schema import Message
+from app.schema import AgentState, Message
 from app.tools.registry import DEFAULT_ROLE
 
 logger = logging.getLogger(__name__)
@@ -526,12 +527,26 @@ class AgentRunner:
         - `text` / `done` 的格式与原来完全一致（前端无感）。
         """
         from app.agents.supervisor import SupervisorAgent
+        from app.agent.trace import AgentTrace
 
         run_id = request.run_id or str(uuid.uuid4())
         supervisor = SupervisorAgent(
             role=request.role or self.default_role,
             llm=None,
             limits=self.limits,
+        )
+
+        # 阶段 9：Supervisor 的 Trace 要接上并落库。
+        #
+        # 原先 `supervisor.trace` 恒为 None —— 路由决策、计划修订、
+        # 步骤状态**全部没有进 `agent_trace` 表**，
+        # 阶段 9.1/9.2 要求的"写入 Trace"根本无从谈起。
+        supervisor.trace = AgentTrace(
+            task_id=run_id,
+            conversation_id=request.conversation_id,
+            user_id=request.user_id,
+            agent_name=supervisor.name,
+            root_task_id=run_id,
         )
 
         # 任务先建后跑 —— 与 Single 模式一致。
@@ -571,11 +586,63 @@ class AgentRunner:
                     status=status,
                     result_summary=(supervisor.execution.answer or "")[:500] or None,
                 )
+                # 阶段 9：Multi 模式的 Trace 也要落库
+                self._persist_supervisor_trace(supervisor, status)
+                # 阶段 9：Multi 模式也要落**运行态** ——
+                # 计划在等确认时，续跑需要这份快照。
+                self._persist_supervisor_state(
+                    supervisor,
+                    run_id,
+                    request.conversation_id,
+                    request.user_id,
+                )
                 self._save_history_text(
                     request.conversation_id,
                     request.message,
                     supervisor.execution.answer,
                 )
+
+    @staticmethod
+    def _persist_supervisor_trace(supervisor, status: str) -> None:
+        """把 Supervisor 的 Trace 落库（best-effort）。"""
+        trace = getattr(supervisor, "trace", None)
+        if trace is None:
+            return
+        try:
+            trace.status = status
+            AgentTraceStore.save(trace, None)
+        except Exception:  # pragma: no cover
+            logger.exception(
+                "persist supervisor trace failed task_id=%s", trace.task_id
+            )
+
+    @staticmethod
+    def _persist_supervisor_state(
+        supervisor,
+        run_id: str,
+        conversation_id: str | None,
+        user_id: str | None,
+    ) -> None:
+        """把 Supervisor 的运行态（含计划快照）存下来，供**续跑**用。
+
+        阶段 9.2/9.3：计划在等确认时暂停，续跑要从这个状态恢复 ——
+        所以必须把 `PlanState` 一起存下来。
+        """
+        try:
+            plan = getattr(supervisor, "plan", None)
+            run_state_store.save(
+                AgentRunState(
+                    run_id=run_id,
+                    chat_id=conversation_id,
+                    user_id=user_id,
+                    task_id=run_id,
+                    state=AgentState.IDLE,
+                    execution={"status": supervisor.execution.status},
+                    trace={"plan": plan.to_dict() if plan is not None else None},
+                )
+            )
+        except Exception:  # pragma: no cover
+            logger.exception("persist supervisor state failed run_id=%s", run_id)
 
     @staticmethod
     def _save_history_text(

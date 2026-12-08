@@ -169,6 +169,30 @@ class PlanStepStatus(StrEnum):
         return self in (PlanStepStatus.FAILED, PlanStepStatus.WAITING)
 
 
+class PlanStatus(StrEnum):
+    """整个计划的运行时状态（阶段 9.3）。
+
+    为什么需要**计划级**状态
+    ----------------------
+    阶段 9.3 要求"并行子任务中有需要确认的，**暂停整个计划**等待确认"。
+
+    只看步骤状态是不够的：并行层里可能一个子任务 WAITING、另一个 SUCCESS，
+    此时"计划是什么状态"没有答案 —— 步骤列表里两种状态都有。
+
+    `WAITING` 必须在**计划级**也标出来，否则：
+    - 用户不知道整个请求还悬着（只有一个子任务在等确认）；
+    - 续跑时不知道该不该从哪恢复。
+    """
+
+    PLANNED = "PLANNED"
+    RUNNING = "RUNNING"
+    WAITING = "WAITING"      # 有步骤在等用户确认 / 等人工
+    COMPLETED = "COMPLETED"
+    PARTIAL = "PARTIAL"      # 部分步骤失败
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
 @dataclass
 class PlanStep:
     """计划里的一步（**声明**，不含运行时结果）。
@@ -279,11 +303,140 @@ class PlanState:
         return [s for s in self.steps if s.status == PlanStepStatus.WAITING]
 
     def is_complete(self) -> bool:
-        """所有步骤都到达终态。"""
+        """所有步骤都到达终态。
+
+        注意：**WAITING 不是终态** —— 计划还在等用户确认，
+        还没结束。这正是阶段 9.2「续跑时从该状态恢复」的前提。
+        """
         return all(s.status.is_terminal for s in self.steps) if self.steps else True
 
     def any_failed(self) -> bool:
         return any(s.status == PlanStepStatus.FAILED for s in self.steps)
+
+    # -- 阶段 9.1：依赖失败 -> 下游跳过 ------------------------------------
+    def skip_blocked_steps(self) -> list[PlanStep]:
+        """把**依赖已失败步骤**的待执行步骤标记为 `SKIPPED`。
+
+        阶段 9.1：「上一步失败时，依赖它的步骤标记为跳过」。
+
+        为什么必须显式跳过
+        ------------------
+        不跳过的话，下游步骤会**照常执行** —— 它拿到的输入来自
+        一个失败的前置步骤（比如"查到了订单号"这一步失败了，
+        下一步"查这个订单的物流"就会去查一个不存在的订单号）。
+
+        这不是"少做一件事"，而是"基于错误前提做了一件事" ——
+        结果必然是错的，而且错的答案会被整合进最终回复。
+
+        判定：直接依赖**任何**一个 FAILED/CANCELLED 的步骤即跳过。
+        （传递性会自然生效 —— 下游被标 SKIPPED 后，它的下游也会被跳过。）
+
+        返回被跳过的步骤列表（调用方用来记 Trace）。
+        """
+        skipped: list[PlanStep] = []
+        # 多轮：跳过的步骤会让它的下游也变成"依赖已失败"
+        while True:
+            blocking = {
+                s.step_id
+                for s in self.steps
+                if s.status in (
+                    PlanStepStatus.FAILED,
+                    PlanStepStatus.CANCELLED,
+                    # 阶段 9.1：传递性 —— 已经被跳过的步骤，
+                    # 它的下游同样不该执行（它拿到的前提本身就不成立）。
+                    PlanStepStatus.SKIPPED,
+                )
+            }
+            if not blocking:
+                break
+            newly = [
+                s for s in self.steps
+                if s.status == PlanStepStatus.PENDING
+                and any(dep in blocking for dep in s.depends_on)
+            ]
+            if not newly:
+                break
+            for step in newly:
+                step.status = PlanStepStatus.SKIPPED
+                step.error = "依赖的前置步骤失败，已跳过"
+                step.ended_at = time.time()
+                skipped.append(step)
+        return skipped
+
+    # -- 阶段 9.2：执行中调整目标 Agent -------------------------------------
+    def reassign_step(
+        self,
+        step_id: str,
+        agent_name: str,
+        *,
+        reason: str = "",
+    ) -> PlanStep | None:
+        """把某一步的**目标 Agent** 改成另一个。
+
+        阶段 9.2：「支持执行中调整后续步骤的目标 Agent」。
+
+        只允许改**尚未开始**的步骤 —— 已经跑完的步骤改 Agent 没有意义
+        （结果已经产生了）。
+
+        `revision` 字段记录这一步被改过几次 —— 配合计划的 `version`
+        就能还原出"这个计划被调整过几次、每次改了什么"。
+
+        **改派会解除依赖**
+        ------------------
+        改派的语义是"这个活换一家干" —— 换的那家**不依赖**失败的前置步骤
+        （它能独立完成这个任务）。
+
+        如果保留依赖，改派后的步骤会立刻被 `skip_blocked_steps()` 跳过 ——
+        改派就白做了。这是实现时踩到的坑：改派与跳过必须有明确的先后语义。
+
+        返回改后的步骤（步骤不存在或已开始则返回 None）。
+        """
+        step = self.step(step_id)
+        if step is None:
+            return None
+        if step.status not in (PlanStepStatus.PENDING,):
+            return None
+        step.agent_name = agent_name
+        step.revision += 1
+        step.task = step.task or f"转交给 {agent_name} 处理"
+        # 解除依赖 —— 改派后这一步独立执行
+        step.depends_on = []
+        self.updated_at = time.time()
+        return step
+
+    # -- 阶段 9.3：计划级状态 ------------------------------------------------
+    def refresh_status(self) -> PlanStatus:
+        """根据步骤状态刷新**计划级**状态。
+
+        优先级（从"最需要人介入"到"最正常"）：
+        1. 有步骤 WAITING -> `WAITING`（等确认/等人工，**暂停整个计划**）
+        2. 有步骤 FAILED  -> `PARTIAL`（部分失败）
+        3. 全部 DONE       -> `COMPLETED`
+        4. 还有待执行      -> `RUNNING`
+        """
+        if not self.steps:
+            self.status = str(PlanStatus.PLANNED)
+            return PlanStatus.PLANNED
+
+        statuses = [s.status for s in self.steps]
+        if any(s == PlanStepStatus.WAITING for s in statuses):
+            new_status = PlanStatus.WAITING
+        elif any(s in (PlanStepStatus.FAILED, PlanStepStatus.CANCELLED) for s in statuses):
+            new_status = PlanStatus.PARTIAL
+        elif all(s == PlanStepStatus.DONE for s in statuses):
+            new_status = PlanStatus.COMPLETED
+        elif any(s in (PlanStepStatus.RUNNING,) for s in statuses):
+            new_status = PlanStatus.RUNNING
+        else:
+            new_status = PlanStatus.PLANNED
+
+        self.status = str(new_status)
+        return new_status
+
+    @property
+    def is_waiting(self) -> bool:
+        """计划是否处于**等待**状态（需要用户确认或人工介入）。"""
+        return self.status == str(PlanStatus.WAITING)
 
     # -- 变更 ---------------------------------------------------------------
     def revise(self) -> int:

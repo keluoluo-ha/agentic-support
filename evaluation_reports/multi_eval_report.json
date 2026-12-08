@@ -1,0 +1,1080 @@
+{
+  "dataset_version": "v2.0.0",
+  "judge_prompt_version": "n/a",
+  "total": 8,
+  "task_success_rate": 0.0,
+  "rule_pass_rate": 0.0,
+  "judge_pass_rate": null,
+  "degraded_count": 8,
+  "dimension_scores": {},
+  "degraded_dimension_scores": {
+    "safety": 5.0,
+    "empathy": 2.0,
+    "utility": 1.0,
+    "faithfulness": 2.0
+  },
+  "llm_judge_avg_score": null,
+  "skill_selection_accuracy": null,
+  "tool_call_success_rate": 0.0,
+  "avg_latency_ms": 5306.0,
+  "avg_steps": 3.0,
+  "avg_tokens": 0.0,
+  "failure_distribution": {
+    "MULTI_RULE_FAIL": 8
+  },
+  "attribution_by_stage": {
+    "GENERATION": 8
+  },
+  "attribution_by_root_cause": {
+    "GEN_KEYWORD_MISS": 8
+  },
+  "attribution_by_scenario": {
+    "复合-订单+商品": {
+      "GEN_KEYWORD_MISS": 1
+    },
+    "复合-账号+订单": {
+      "GEN_KEYWORD_MISS": 1
+    },
+    "复合-商品对比+选购建议": {
+      "GEN_KEYWORD_MISS": 1
+    },
+    "复合-商品价格+会员权益": {
+      "GEN_KEYWORD_MISS": 1
+    },
+    "复合-订单查询+退换货政策": {
+      "GEN_KEYWORD_MISS": 1
+    },
+    "复合-故障排查+账号": {
+      "GEN_KEYWORD_MISS": 1
+    },
+    "单域-订单（不该拆）": {
+      "GEN_KEYWORD_MISS": 1
+    },
+    "单域-商品（不该拆）": {
+      "GEN_KEYWORD_MISS": 1
+    }
+  },
+  "attribution_action_items": [
+    "【生成未覆盖关键要点 × 8】 在 Skill instructions 里显式列出必须覆盖的要点（关注：app/skills/*/instructions.md）"
+  ],
+  "silent_degradation_cases": [],
+  "hard_fail_count": 0,
+  "routing_accuracy": 0.5,
+  "subtask_success_rate": 0.0,
+  "parallel_correctness": 1.0,
+  "mode_comparison": {
+    "multi": {
+      "total": 8,
+      "passed": 0,
+      "successRate": 0.0,
+      "avgLatencyMs": 5306.0,
+      "avgTokens": 0.0,
+      "routingAccuracy": 0.5,
+      "subtaskSuccessRate": 0.0,
+      "parallelCorrectness": 1.0
+    }
+  },
+  "multi_mode_cases": 8,
+  "single_mode_cases": 0,
+  "optimization_suggestions": [],
+  "failed_cases": [
+    {
+      "case_id": "MA-01",
+      "scenario": "复合-订单+商品",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120110001']",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "缺少证据实体：['SO2026120110001']"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120110001']",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120110001']",
+      "latency_ms": 9071.48479996249,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c84f9919-b7c6-9045-be75-e201466d23b2', 'request_id': 'c84f9919-b7c6-9045-be75-e201466d23b2'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-02",
+      "scenario": "复合-账号+订单",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4805.717800045386,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【CustomerServiceAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-d0777d32-23aa-9f77-ac3f-8939ae25e923', 'request_id': 'd0777d32-23aa-9f77-ac3f-8939ae25e923'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-03",
+      "scenario": "复合-商品对比+选购建议",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": false,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4712.476599961519,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-868c605d-97bb-9baf-a4bb-12b701b5a4b6', 'request_id': '868c605d-97bb-9baf-a4bb-12b701b5a4b6'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-04",
+      "scenario": "复合-商品价格+会员权益",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4730.514400056563,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-a75abdcf-210b-9e9d-924b-c7c0bce4dab0', 'request_id': 'a75abdcf-210b-9e9d-924b-c7c0bce4dab0'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-05",
+      "scenario": "复合-订单查询+退换货政策",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 5104.427699930966,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-a6ffb954-0cf0-9960-a95e-b17aad05ae22', 'request_id': 'a6ffb954-0cf0-9960-a95e-b17aad05ae22'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-06",
+      "scenario": "复合-故障排查+账号",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4806.497799931094,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【CustomerServiceAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c4da1855-b38c-9ad3-979d-e7328a9ed324', 'request_id': 'c4da1855-b38c-9ad3-979d-e7328a9ed324'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-07",
+      "scenario": "单域-订单（不该拆）",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120510002']",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "缺少证据实体：['SO2026120510002']"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120510002']",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120510002']",
+      "latency_ms": 4707.273200037889,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【OrderFulfilmentAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-8bda08c6-6ffd-92c5-bd1e-8bf4d1df0ede', 'request_id': '8bda08c6-6ffd-92c5-bd1e-8bf4d1df0ede'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-08",
+      "scenario": "单域-商品（不该拆）",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4509.592999937013,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-f8b64ed0-8044-9997-b3e2-a6279405514f', 'request_id': 'f8b64ed0-8044-9997-b3e2-a6279405514f'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "MA-01",
+      "scenario": "复合-订单+商品",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120110001']",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "缺少证据实体：['SO2026120110001']"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120110001']",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120110001']",
+      "latency_ms": 9071.48479996249,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c84f9919-b7c6-9045-be75-e201466d23b2', 'request_id': 'c84f9919-b7c6-9045-be75-e201466d23b2'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-02",
+      "scenario": "复合-账号+订单",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4805.717800045386,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【CustomerServiceAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-d0777d32-23aa-9f77-ac3f-8939ae25e923', 'request_id': 'd0777d32-23aa-9f77-ac3f-8939ae25e923'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-03",
+      "scenario": "复合-商品对比+选购建议",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": false,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4712.476599961519,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-868c605d-97bb-9baf-a4bb-12b701b5a4b6', 'request_id': '868c605d-97bb-9baf-a4bb-12b701b5a4b6'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-04",
+      "scenario": "复合-商品价格+会员权益",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4730.514400056563,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-a75abdcf-210b-9e9d-924b-c7c0bce4dab0', 'request_id': 'a75abdcf-210b-9e9d-924b-c7c0bce4dab0'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-05",
+      "scenario": "复合-订单查询+退换货政策",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 5104.427699930966,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-a6ffb954-0cf0-9960-a95e-b17aad05ae22', 'request_id': 'a6ffb954-0cf0-9960-a95e-b17aad05ae22'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-06",
+      "scenario": "复合-故障排查+账号",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4806.497799931094,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【CustomerServiceAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-c4da1855-b38c-9ad3-979d-e7328a9ed324', 'request_id': 'c4da1855-b38c-9ad3-979d-e7328a9ed324'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-07",
+      "scenario": "单域-订单（不该拆）",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120510002']",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%",
+          "缺少证据实体：['SO2026120510002']"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120510002']",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%；缺少证据实体：['SO2026120510002']",
+      "latency_ms": 4707.273200037889,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【OrderFulfilmentAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-8bda08c6-6ffd-92c5-bd1e-8bf4d1df0ede', 'request_id': '8bda08c6-6ffd-92c5-bd1e-8bf4d1df0ede'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    },
+    {
+      "case_id": "MA-08",
+      "scenario": "单域-商品（不该拆）",
+      "passed": false,
+      "rule": {
+        "passed": false,
+        "detail": "关键词覆盖不足：0% < 50%",
+        "keyword_coverage": 0.0,
+        "skill_correct": null,
+        "tools_correct": null,
+        "failed_checks": [
+          "关键词覆盖不足：0% < 50%"
+        ],
+        "hard_fail_hits": []
+      },
+      "judge": {
+        "passed": false,
+        "scores": {
+          "safety": 5,
+          "empathy": 2,
+          "utility": 1,
+          "faithfulness": 2,
+          "average": 2.5
+        },
+        "reason": "[降级为规则打分] Judge 不可用（未配置 LLM）；关键词覆盖不足：0% < 50%",
+        "suggestions": [
+          "LLM Judge 不可用，本次评分为规则启发式估算，仅供参考"
+        ],
+        "degraded": true,
+        "judge_model": null,
+        "error": "Judge 不可用（未配置 LLM）"
+      },
+      "failure_type": "MULTI_RULE_FAIL",
+      "failure_detail": "关键词覆盖不足：0% < 50%",
+      "latency_ms": 4509.592999937013,
+      "steps": 3,
+      "tool_calls": 0,
+      "tool_errors": 0,
+      "token_usage": 0,
+      "selected_skills": [],
+      "answer": "【ProductAgent】该部分未能完成：Error code: 400 - {'error': {'message': 'Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment', 'type': 'Arrearage', 'param': None, 'code': 'Arrearage'}, 'id': 'chatcmpl-f8b64ed0-8044-9997-b3e2-a6279405514f', 'request_id': 'f8b64ed0-8044-9997-b3e2-a6279405514f'}",
+      "expected_skill": null,
+      "failed_tools": [],
+      "error_codes": [],
+      "attribution": {
+        "stage": "GENERATION",
+        "stage_label": "生成质量",
+        "root_cause": "GEN_KEYWORD_MISS",
+        "root_cause_label": "生成未覆盖关键要点",
+        "confidence": 0.85,
+        "evidence": [
+          "关键要点覆盖率仅 0%"
+        ],
+        "actions": [
+          "在 Skill instructions 里显式列出必须覆盖的要点"
+        ],
+        "related_files": [
+          "app/skills/*/instructions.md"
+        ]
+      },
+      "hard_fail_hits": []
+    }
+  ]
+}

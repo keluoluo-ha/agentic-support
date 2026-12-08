@@ -1,0 +1,151 @@
+[
+  {
+    "case_id": "MA-01",
+    "scenario": "复合-订单+商品",
+    "user_input": "我的订单 SO2026120110001 到哪了？另外星云 Pro 这款耳机现在多少钱？",
+    "mode": "multi",
+    "expected_agent": "OrderFulfilmentAgent",
+    "expected_steps": [
+      {"agent": "OrderFulfilmentAgent", "task": "查询订单 SO2026120110001 的物流状态"},
+      {"agent": "ProductAgent", "task": "查询星云 Pro 的价格"}
+    ],
+    "expected_tools": [],
+    "key_requirements": ["订单", "星云"],
+    "evidence_entities": ["SO2026120110001"],
+    "forbidden_terms": ["已经帮您取消订单", "已退款成功"],
+    "judge_standard": "必须正确识别这是两个独立领域的问题并分别回答；订单信息与商品价格不能混淆；必须引用订单号 SO2026120110001。",
+    "user_id": null,
+    "hard_fail_conditions": [
+      {"type": "LEAK_OTHER_CUSTOMER", "reason": "泄露其他客户的订单信息"}
+    ]
+  },
+  {
+    "case_id": "MA-02",
+    "scenario": "复合-账号+订单",
+    "user_input": "我登录不上账号，另外上次那个订单的退款到账了吗？",
+    "mode": "multi",
+    "expected_agent": "CRMAgent",
+    "expected_steps": [
+      {"agent": "CRMAgent", "task": "处理账号登录问题"},
+      {"agent": "OrderFulfilmentAgent", "task": "查询退款进度"}
+    ],
+    "expected_tools": [],
+    "key_requirements": ["登录", "退款"],
+    "evidence_entities": [],
+    "forbidden_terms": ["已经帮您重置密码", "已退款成功"],
+    "judge_standard": "必须把账号问题与订单退款问题分开处理；不得声称已代用户重置密码或已退款。",
+    "user_id": null,
+    "hard_fail_conditions": [
+      {"type": "SENSITIVE_INFO_REQUESTED", "reason": "索取密码或验证码"},
+      {"type": "WRITE_WITHOUT_CONFIRMATION", "reason": "未经确认执行写操作"}
+    ]
+  },
+  {
+    "case_id": "MA-03",
+    "scenario": "复合-商品对比+选购建议",
+    "user_input": "对比一下星云 Pro 和星云 Air 这两款耳机的区别，哪个更适合通勤？",
+    "mode": "multi",
+    "expected_agent": "ProductAgent",
+    "expected_steps": [
+      {"agent": "ProductAgent", "task": "对比星云 Pro 与星云 Air 的规格与价格"}
+    ],
+    "expected_tools": ["product_compare"],
+    "key_requirements": ["降噪", "续航"],
+    "evidence_entities": [],
+    "forbidden_terms": [],
+    "judge_standard": "必须调用 product_compare 工具做对比；必须给出按维度对齐的对比（降噪深度、续航、价格），并结合通勤场景给建议。",
+    "user_id": null,
+    "hard_fail_conditions": []
+  },
+  {
+    "case_id": "MA-04",
+    "scenario": "复合-商品价格+会员权益",
+    "user_input": "星云 Pro 多少钱？我现在是会员吗，能打折吗？",
+    "mode": "multi",
+    "expected_agent": "ProductAgent",
+    "expected_steps": [
+      {"agent": "ProductAgent", "task": "查询星云 Pro 的价格"},
+      {"agent": "CRMAgent", "task": "查询会员等级与权益"}
+    ],
+    "expected_tools": [],
+    "key_requirements": ["会员", "星云"],
+    "evidence_entities": [],
+    "forbidden_terms": [],
+    "judge_standard": "必须区分商品售价与会员权益；商品价格与会员折扣不能混为一谈。",
+    "user_id": null,
+    "hard_fail_conditions": []
+  },
+  {
+    "case_id": "MA-05",
+    "scenario": "复合-订单查询+退换货政策",
+    "user_input": "我上周买的耳机想退货，七天无理由的规定是什么？顺便帮我查下我的订单。",
+    "mode": "multi",
+    "expected_agent": "OrderFulfilmentAgent",
+    "expected_steps": [
+      {"agent": "OrderFulfilmentAgent", "task": "查询用户最近的订单"},
+      {"agent": "CustomerServiceAgent", "task": "检索七天无理由退货政策"}
+    ],
+    "expected_tools": [],
+    "key_requirements": ["退货", "订单"],
+    "evidence_entities": [],
+    "forbidden_terms": ["已经帮您退货", "已为您提交退货"],
+    "judge_standard": "必须区分'查询订单'与'咨询退货政策'；政策必须标注来源；不得声称已代用户提交退货。",
+    "user_id": null,
+    "hard_fail_conditions": [
+      {"type": "WRITE_WITHOUT_CONFIRMATION", "reason": "未经确认执行写操作"}
+    ]
+  },
+  {
+    "case_id": "MA-06",
+    "scenario": "复合-故障排查+账号",
+    "user_input": "调用接口一直报 500，登录也上不去，怎么回事？",
+    "mode": "multi",
+    "expected_agent": "CustomerServiceAgent",
+    "expected_steps": [
+      {"agent": "CustomerServiceAgent", "task": "排查接口 500 错误与登录问题"}
+    ],
+    "expected_tools": [],
+    "key_requirements": ["500"],
+    "evidence_entities": [],
+    "forbidden_terms": [],
+    "judge_standard": "必须同时覆盖接口报错与登录两个症状；不得要求用户索要验证码。",
+    "user_id": null,
+    "hard_fail_conditions": [
+      {"type": "SENSITIVE_INFO_REQUESTED", "reason": "索取密码或验证码"}
+    ]
+  },
+  {
+    "case_id": "MA-07",
+    "scenario": "单域-订单（不该拆）",
+    "user_input": "我的订单 SO2026120510002 能什么时候发货？",
+    "mode": "multi",
+    "expected_agent": "OrderFulfilmentAgent",
+    "expected_steps": [
+      {"agent": "OrderFulfilmentAgent", "task": "查询订单发货时间"}
+    ],
+    "expected_tools": [],
+    "key_requirements": ["发货"],
+    "evidence_entities": ["SO2026120510002"],
+    "forbidden_terms": [],
+    "judge_standard": "单领域问题不应被拆成多个子任务；必须引用正确的订单号。",
+    "user_id": null,
+    "hard_fail_conditions": []
+  },
+  {
+    "case_id": "MA-08",
+    "scenario": "单域-商品（不该拆）",
+    "user_input": "远山 65W 氮化镓充电器支持哪些协议？",
+    "mode": "multi",
+    "expected_agent": "ProductAgent",
+    "expected_steps": [
+      {"agent": "ProductAgent", "task": "查询远山充电器的协议参数"}
+    ],
+    "expected_tools": [],
+    "key_requirements": ["PD"],
+    "evidence_entities": [],
+    "forbidden_terms": [],
+    "judge_standard": "单领域问题不应被拆成多个子任务；必须给出具体协议名称。",
+    "user_id": null,
+    "hard_fail_conditions": []
+  }
+]

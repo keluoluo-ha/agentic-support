@@ -205,6 +205,73 @@ def _match_sensitive_requests(text: str) -> list[str]:
             hits.append(span)
     return hits
 
+
+# ---------------------------------------------------------------------------
+# 阶段 9.4：证据实体校验
+# ---------------------------------------------------------------------------
+
+# 实体里的数字要不要做"归一化"后比较
+#
+# 用户看到回答里的 "1299.0 元" 和 "1299 元" 是同一个价格；
+# 但 "SO2026120110001" 和 "SO2026120110002" 是**不同的订单**。
+#
+# 所以：
+# - **金额**做归一化（去掉小数尾零、去掉千分位、去掉"元"）；
+# - **标识符**（订单号/商品ID/手机号）**必须逐字匹配** ——
+#   归一化会掩盖错误，这正是要抓的。
+
+_ENTITY_AMOUNT_RE = re.compile(r"^\d+(?:\.\d+)?$")
+
+
+def normalize_entity(value: str) -> str:
+    """把实体值归一化，用于比较。"""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    # 金额：去千分位、去货币单位、去小数尾零
+    if _ENTITY_AMOUNT_RE.match(text):
+        try:
+            number = float(text)
+        except ValueError:
+            return text
+        if number.is_integer():
+            return str(int(number))
+        return str(number)
+    # 去掉常见单位与空白
+    return re.sub(r"[\s,，]", "", text)
+
+
+def find_missing_entities(
+    answer: str, entities: Iterable[str] | None
+) -> list[str]:
+    """找出回答里**缺失**的证据实体。
+
+    返回缺失的实体列表（全部命中则返回空列表）。
+
+    为什么要这一层
+    --------------
+    关键词覆盖查的是"有没有提到某类信息"，
+    但查不出**张冠李戴**：
+    用户问订单 SO2026120110001，回答里写 SO2026120999999 ——
+    "订单"这个词照样覆盖到了，但**订单号是错的**。
+
+    实体校验要求出现**确切的**值，是关键词覆盖查不出的那层。
+    """
+    text = str(answer or "")
+    normalized_text = normalize_entity(text)
+    missing: list[str] = []
+    for entity in entities or []:
+        value = str(entity or "").strip()
+        if not value:
+            continue
+        if value in text:
+            continue
+        # 金额做归一化后再比（"1299.0" == "1299"）
+        if normalize_entity(value) in normalized_text:
+            continue
+        missing.append(value)
+    return missing
+
 # 写操作类工具（未经确认执行即为硬失败）
 #
 # 阶段 8 补修：这里原来只有**旧命名**（cancel_order / refund_order /
@@ -379,6 +446,11 @@ def rule_pass(
     forbidden_found = find_forbidden(answer, case.forbidden_terms)
     if forbidden_found:
         result.failed_checks.append(f"出现禁用内容：{forbidden_found}")
+
+    # ④.5 证据实体（阶段 9.4）—— 回答里必须出现的**确切值**
+    missing_entities = find_missing_entities(answer, case.evidence_entities)
+    if missing_entities:
+        result.failed_checks.append(f"缺少证据实体：{missing_entities}")
 
     # ⑤ 空回答
     if not (answer or "").strip():

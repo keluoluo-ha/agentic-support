@@ -269,6 +269,8 @@ class AgentEvaluator:
         self.require_keyword_ratio = require_keyword_ratio
         self.require_skill = require_skill
         self.require_tools = require_tools
+        # 逐用例结果（evaluate() 返回报告，结果存在这里）
+        self.results: list[CaseResult] = []
 
     # -- 单用例 -------------------------------------------------------------
     async def evaluate_case(self, case: EvalCase) -> CaseResult:
@@ -375,6 +377,7 @@ class AgentEvaluator:
             if on_progress is not None:
                 on_progress(index, total, result)
 
+        self.results = results
         return build_report(
             results,
             dataset_version=self.dataset_version,

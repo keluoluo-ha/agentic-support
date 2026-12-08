@@ -55,6 +55,7 @@ from app.agents.result import (
     AgentResult,
     AgentStatus,
     PlanState,
+    PlanStatus,
     PlanStep,
     PlanStepStatus,
 )
@@ -75,6 +76,33 @@ logger = logging.getLogger(__name__)
 MAX_SUB_AGENT_TURNS = 2
 # 计划修订次数上限：超过转人工
 MAX_PLAN_REVISIONS = 5
+
+
+def _accepts_two_args(callback: Any) -> bool:
+    """判断回调是不是 `(event_type, payload)` 两参形式。
+
+    用签名检查而不是"试调用"——
+    单参回调收到两个参数会抛 `TypeError`，
+    两参回调收到一个参数**也**会抛 `TypeError`，
+    两种失败无法用异常区分，只能看签名。
+    """
+    import inspect
+
+    try:
+        signature = inspect.signature(callback)
+    except (TypeError, ValueError):
+        return False
+
+    positional = 0
+    for parameter in signature.parameters.values():
+        if parameter.kind in (
+            parameter.POSITIONAL_ONLY,
+            parameter.POSITIONAL_OR_KEYWORD,
+        ):
+            positional += 1
+        elif parameter.kind == parameter.VAR_POSITIONAL:
+            return True
+    return positional >= 2
 
 
 class SupervisorAgent:
@@ -268,18 +296,24 @@ class SupervisorAgent:
     def _build_plan(self, decision: RoutingDecision) -> PlanState:
         """把路由决策转成 `PlanState`。"""
         state = PlanState(root_task_id=self.execution.root_task_id or "")
+        # 先生成 step_id —— 依赖关系要用**同一个** step_id 集合，
+        # 不能一边用生成值、一边用模型给的原始值（可能是空串）。
+        step_ids: list[str] = [
+            step.step_id or f"s{index + 1}"
+            for index, step in enumerate(decision.steps)
+        ]
         for index, step in enumerate(decision.steps):
             plan_step = PlanStep(
-                step_id=step.step_id or f"s{index + 1}",
+                step_id=step_ids[index],
                 agent_name=step.agent,
                 task=step.task,
                 depends_on=[],
             )
             # 模型给的是**步骤序号**（从 1 开始），转成 step_id
             plan_step.depends_on = [
-                decision.steps[d - 1].step_id
+                step_ids[d - 1]
                 for d in step.depends_on
-                if 0 < d <= len(decision.steps)
+                if 0 < d <= len(step_ids)
             ]
             state.add_step(plan_step)
         self.plan = state
@@ -316,27 +350,65 @@ class SupervisorAgent:
         """执行计划，返回各步骤的结果。
 
         `on_event` 是可选回调（用于把进度事件抛给 SSE 层）。
+
+        阶段 9 的三项行为都落在这里
+        --------------------------
+        1. **依赖失败 -> 下游跳过**（9.1）：每层执行前先把依赖失败的
+           待执行步骤标成 `SKIPPED`，它们**不执行**、不进结果。
+        2. **执行中调整目标 Agent**（9.2）：`_reassign_targets` 可以在
+           层与层之间把后续步骤改派给别的 Agent。
+        3. **遇确认暂停整个计划**（9.3）：某层出现 `WAITING` 时，
+           **不再执行后续层**，计划状态置 `WAITING`，把控制权交回用户。
         """
         state = self._build_plan(decision)
         results: list[AgentResult] = []
 
         for layer in self._layers(state):
-            if len(layer) == 1:
+            # --- 阶段 9.2：先看能不能把后续步骤改派出去 ---
+            #
+            # 顺序很关键：**改派必须在跳过之前**。
+            # 改派的语义是"这个活换一家干，换的那家能独立完成"，
+            # 所以改派后这一步不再依赖失败的前置。
+            # 如果先跳过，改派后的步骤已经变成 SKIPPED，改派就白做了。
+            self._reassign_targets(state, results)
+
+            # --- 阶段 9.1：依赖失败的步骤标为跳过，不执行 ---
+            skipped = state.skip_blocked_steps()
+            for step in skipped:
+                await self._emit(
+                    on_event,
+                    "agent",
+                    {
+                        "stepId": step.step_id,
+                        "agent": step.agent_name,
+                        "status": str(PlanStepStatus.SKIPPED),
+                        "summary": step.error or "依赖的前置步骤失败，已跳过",
+                        "error": step.error,
+                    },
+                )
+                self._record_step_event(step, PlanStepStatus.SKIPPED, step.error or "")
+
+            # 本层里被跳过的步骤不执行
+            runnable = [s for s in layer if s.status == PlanStepStatus.PENDING]
+            if not runnable:
+                continue
+
+            if len(runnable) == 1:
                 # 单步：直接执行（不额外起线程，直接 await）
-                result = await self._execute_step(layer[0])
+                result = await self._execute_step(runnable[0])
                 results.append(result)
                 await self._emit(
                     on_event,
                     "agent",
-                    self._agent_event(layer[0], result),
+                    self._agent_event(runnable[0], result),
                 )
             else:
                 # 同层无依赖 -> 并行
                 parallel_results = await asyncio.gather(
-                    *[self._execute_step(s) for s in layer],
+                    *[self._execute_step(s) for s in runnable],
                     return_exceptions=True,
                 )
-                for step, item in zip(layer, parallel_results):
+                for step, item in zip(runnable, parallel_results):
                     if isinstance(item, BaseException):
                         result = AgentResult(
                             agent_name=step.agent_name,
@@ -353,10 +425,423 @@ class SupervisorAgent:
                         self._agent_event(step, result),
                     )
 
+            # --- 阶段 9.3：有步骤在等确认 -> 暂停整个计划 ---
+            #
+            # 不暂停的话，后续层会**在用户还没确认的情况下**继续跑 ——
+            # 比如"改地址"要确认，"查新地址的运费"就不该先跑。
+            waiting = state.waiting_steps()
+            if waiting:
+                state.refresh_status()
+                self._record_plan_pause(state, waiting)
+                await self._emit(
+                    on_event,
+                    "plan",
+                    {
+                        "mode": decision.mode,
+                        "channel": "paused",
+                        "reason": "有子任务需要确认，已暂停整个计划",
+                        "planVersion": state.version,
+                        "planStatus": state.status,
+                        "waitingSteps": [
+                            {"stepId": s.step_id, "agent": s.agent_name, "task": s.task}
+                            for s in waiting
+                        ],
+                        "steps": [s.to_dict() for s in state.steps],
+                    },
+                )
+                break
+
+        state.refresh_status()
+        return results
+
+    def _record_step_event(
+        self, step: PlanStep, status: PlanStepStatus, detail: str = ""
+    ) -> None:
+        """把步骤状态变化记进 Trace（阶段 9）。"""
+        if self.trace is None:
+            return
+        self.trace.record(
+            StepKind.AGENT_RESULT,
+            status=(
+                StepStatus.OK
+                if status in (PlanStepStatus.DONE, PlanStepStatus.SKIPPED)
+                else StepStatus.FAILED
+            ),
+            plan_step_id=step.step_id,
+            plan_step_type=str(status),
+            plan_version=self.plan.version,
+            extra={
+                "agent": step.agent_name,
+                "task": step.task,
+                "stepStatus": str(status),
+                "detail": detail,
+                "revision": step.revision,
+            },
+        )
+
+    def _record_plan_pause(self, state: PlanState, waiting: list[PlanStep]) -> None:
+        """把"计划因等待确认而暂停"记进 Trace。
+
+        没有这条记录，事后无法区分：
+        - "计划跑完了，只是有一项在等确认"
+        - "计划被暂停了，后续层根本没跑"
+
+        这两者在监控上是完全不同的故障形态。
+        """
+        if self.trace is None:
+            return
+        self.trace.record(
+            StepKind.PLAN_UPDATED,
+            status=StepStatus.OK,
+            plan_version=state.version,
+            plan_step_type="paused",
+            extra={
+                "reason": "有子任务需要确认，暂停整个计划",
+                "planStatus": state.status,
+                "waitingSteps": [
+                    {"stepId": s.step_id, "agent": s.agent_name, "task": s.task}
+                    for s in waiting
+                ],
+            },
+        )
+
+    def _reassign_targets(
+        self, state: PlanState, results: list[AgentResult]
+    ) -> None:
+        """执行中调整**后续步骤**的目标 Agent（阶段 9.2）。
+
+        触发条件：前面某个子 Agent 失败了，而它后面的步骤本该由
+        **另一个** Agent 来做（换一家更擅长）。
+
+        调整规则（刻意保守）
+        ------------------
+        - 只改**还没开始**的步骤（`PENDING`）；
+        - 只改**依赖失败步骤**的那些后续步骤 ——
+          它们本来就要被跳过了，改派才有意义（改成能干活的 Agent）；
+        - 改派目标必须**已注册**，否则派过去必然失败。
+
+        每次改派都会 bump 计划版本号 —— 这样"这个计划被改过几次"
+        在 Trace 里查得到。
+        """
+        failed_agents = {
+            r.agent_name for r in results if not r.success and r.agent_name
+        }
+        if not failed_agents:
+            return
+
+        # 失败的步骤 ID（用于判断"谁依赖了失败的前置"）
+        failed_step_ids = {
+            st.step_id
+            for st in state.steps
+            if st.status == PlanStepStatus.FAILED
+            and st.agent_name in failed_agents
+        }
+        if not failed_step_ids:
+            return
+
+        candidates = [
+            s for s in state.steps
+            if s.status == PlanStepStatus.PENDING
+            and any(dep in failed_step_ids for dep in s.depends_on)
+        ]
+        if not candidates:
+            return
+
+        reassigned: list[dict[str, Any]] = []
+        for step in candidates:
+            replacement = self._find_replacement_agent(step, failed_agents)
+            if replacement is None:
+                continue
+            before = step.agent_name
+            if state.reassign_step(step.step_id, replacement, reason="前置步骤失败，改派"):
+                state.revise()
+                reassigned.append(
+                    {
+                        "stepId": step.step_id,
+                        "from": before,
+                        "to": replacement,
+                    }
+                )
+                self._record_reassignment(step, before, replacement)
+
+        if reassigned and self.trace is not None:
+            self.trace.record(
+                StepKind.PLAN_UPDATED,
+                status=StepStatus.OK,
+                plan_version=state.version,
+                plan_step_type="reassign",
+                extra={
+                    "reason": "前置步骤失败，改派后续步骤的目标 Agent",
+                    "reassigned": reassigned,
+                },
+            )
+
+    def _find_replacement_agent(
+        self, step: PlanStep, failed_agents: set[str]
+    ) -> str | None:
+        """找一个能接替失败 Agent 的业务 Agent。
+
+        判定方式：**按任务文本**重新选派，而不是按 domain 交集。
+
+        为什么不用 domain 交集
+        ------------------
+        三个专家 Agent 的 domain 是**互斥**的
+        （order / customer / product），domain 交集永远为空 ——
+        这条规则实际上一条都匹配不上，等于没有改派能力。
+
+        为什么不用"通用兜底 Agent"顶替
+        --------------------------
+        兜底 Agent 有全部工具，什么都能干。用它顶替会让多 Agent
+        **退化成单 Agent** —— 那还不如一开始就用 Single 模式。
+
+        所以这里用**规则路由**给这个任务重新选一个专家：
+        选出来的必须是**带 domain 的专家**（排除兜底），
+        且不能是刚失败的那个。
+        """
+        current = step.agent_name
+
+        # 按任务文本重新路由 —— 拿到的是"最适合这个任务的专家"
+        replacement = self.registry.route_by_rules(step.task or "")
+        if replacement is None or replacement.name == current:
+            return None
+        if replacement.name in failed_agents:
+            return None
+        # 兜底 Agent（无 domain）不做接替
+        if not replacement.domains:
+            return None
+        return replacement.name
+
+    def _record_reassignment(
+        self, step: PlanStep, before: str, after: str
+    ) -> None:
+        """把一次目标 Agent 改派记进 Trace（阶段 9.2）。
+
+        任务书要求「每次计划调整写入轨迹」——
+        没有这条记录，事后无法回答"这个步骤当初为什么换人了"。
+        """
+        if self.trace is None:
+            return
+        self.trace.record(
+            StepKind.PLAN_UPDATED,
+            status=StepStatus.OK,
+            plan_version=self.plan.version,
+            plan_step_type="reassign",
+            extra={
+                "stepId": step.step_id,
+                "from": before,
+                "to": after,
+                "reason": "前置步骤失败，改派后续步骤的目标 Agent",
+            },
+        )
+
+    # ======================================================================
+    # 阶段 9.2：WAITING 续跑
+    # ======================================================================
+    async def resume(
+        self,
+        user_input: str,
+        *,
+        root_task_id: str | None = None,
+        plan_state: PlanState | None = None,
+        on_event: Any = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """从 `WAITING` 状态**续跑**计划（阶段 9.2）。
+
+        场景
+        ----
+        阶段 9.3 里，一个子任务在等用户确认写操作，整个计划被暂停。
+        用户点确认（或补充了信息）之后，要**从暂停处继续**，
+        而不是重跑整个计划。
+
+        续跑规则
+        --------
+        1. **已完成的步骤不重跑** —— 重跑既浪费 token，
+           又可能得到不同结果，让最终回复自相矛盾；
+        2. `WAITING` 的步骤**重新执行**（带确认凭据）；
+        3. 被跳过的步骤（`SKIPPED`）保持跳过 ——
+           它们的前置已经失败了，重跑没有意义；
+        4. 计划版本号 +1 —— 续跑是一次新的计划版本。
+
+        参数
+        ----
+            plan_state: 上次暂停时的计划快照。
+                       传入则续跑该计划；不传则按 `user_input` 重新规划
+                       （此时是"重新开始"而不是"续跑"）。
+        """
+        self.execution.root_task_id = root_task_id or self.execution.root_task_id
+        started = time.perf_counter()
+
+        queue: asyncio.Queue = asyncio.Queue()
+
+        async def _push(event: dict[str, Any]) -> None:
+            await queue.put(event)
+            if on_event is not None:
+                await self._emit(on_event, event["type"], event.get("data", {}))
+
+        def _drain() -> list[dict[str, Any]]:
+            events: list[dict[str, Any]] = []
+            while not queue.empty():
+                events.append(queue.get_nowait())
+            return events
+
+        def _child_event_emitter(event_type: str, payload: dict[str, Any]) -> None:
+            if event_type == "confirm":
+                self.pending_confirmations.append({
+                    "token": payload.get("token"),
+                    "action": payload.get("action"),
+                    "target": payload.get("target"),
+                    "paramsSummary": payload.get("paramsSummary"),
+                    "agent": payload.get("agent"),
+                })
+            queue.put_nowait({"type": event_type, "data": payload})
+
+        with event_emitter(_child_event_emitter):
+            if plan_state is None:
+                # 没有快照 -> 当作一次全新的执行
+                async for event in self.run(
+                    user_input, root_task_id=root_task_id, on_event=on_event
+                ):
+                    yield event
+                return
+
+            # 恢复计划：版本号 +1（续跑是新版本）
+            state = plan_state
+            state.revise()
+            self.plan = state
+
+            # 把 WAITING 的步骤放回 PENDING —— 它们要重跑
+            resumed = [s for s in state.steps if s.status == PlanStepStatus.WAITING]
+            for step in resumed:
+                step.status = PlanStepStatus.PENDING
+                step.result = None
+                step.error = None
+                step.started_at = None
+                step.ended_at = None
+
+            await _push({
+                "type": "plan",
+                "data": {
+                    "mode": MODE_MULTI,
+                    "channel": "resume",
+                    "reason": f"从等待状态续跑，重试 {len(resumed)} 个步骤",
+                    "planVersion": state.version,
+                    "planStatus": state.status,
+                    "steps": [s.to_dict() for s in state.steps],
+                },
+            })
+            for event in _drain():
+                yield event
+
+            # 只跑还没做完的步骤
+            pending_steps = [
+                s for s in state.steps if s.status == PlanStepStatus.PENDING
+            ]
+            results = await self._execute_pending_steps(
+                state, pending_steps, on_event=_push
+            )
+            for event in _drain():
+                yield event
+
+            # 把已完成步骤的历史结果也纳入整合
+            all_results = [
+                s.result for s in state.steps
+                if s.result is not None and s.status == PlanStepStatus.DONE
+            ]
+            all_results.extend(results)
+
+            state.refresh_status()
+            answer = self.synthesize(user_input, all_results)
+            self.execution.elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+            self.execution.answer = answer
+            self.execution.status = (
+                "WAITING" if state.is_waiting
+                else ("SUCCESS" if all(r.success for r in all_results) else "PARTIAL")
+            )
+
+            yield {"type": "text", "content": answer}
+            yield {"type": "done", "status": "FINISHED"}
+
+    async def _execute_pending_steps(
+        self,
+        state: PlanState,
+        pending_steps: list[PlanStep],
+        on_event: Any = None,
+    ) -> list[AgentResult]:
+        """续跑：执行指定的待执行步骤（保持依赖顺序）。"""
+        results: list[AgentResult] = []
+        remaining = list(pending_steps)
+        placed: set[str] = set()
+
+        while remaining:
+            layer = [
+                s for s in remaining
+                if all(
+                    dep in placed
+                    or any(
+                        d.step_id in placed and d.status == PlanStepStatus.DONE
+                        for d in state.steps
+                    )
+                    for dep in s.depends_on
+                )
+            ]
+            if not layer:
+                layer = [remaining[0]]
+
+            for step in layer:
+                if step.status != PlanStepStatus.PENDING:
+                    continue
+                result = await self._execute_step(step)
+                results.append(result)
+                await self._emit(
+                    on_event, "agent", self._agent_event(step, result)
+                )
+
+            # 依赖失败的步骤跳过
+            state.skip_blocked_steps()
+            for step in layer:
+                placed.add(step.step_id)
+            remaining = [s for s in remaining if s.step_id not in placed]
+
         return results
 
     async def _execute_step(self, step: PlanStep) -> AgentResult:
-        """执行一个计划步骤（派发给对应业务 Agent）。"""
+        """执行一个计划步骤：记 Trace + 派发给对应业务 Agent。
+
+        分成两层：
+        - `_execute_step` —— 记 Trace（派发/结果），再调 `_run_step`；
+        - `_run_step` —— 真正执行（测试可以替换它来脚本化结果）。
+
+        分开是为了**可测**：阶段 9 的行为验证需要控制
+        "这一步成功/失败/等待"，但 Trace 记录**必须**照常发生。
+        """
+        # 阶段 9：派发也记进 Trace —— 只有结果没有派发，
+        # 事后无法回答"这个步骤是派给谁的、派了没有"。
+        if self.trace is not None:
+            self.trace.record(
+                StepKind.AGENT_DISPATCH,
+                status=StepStatus.OK,
+                plan_step_id=step.step_id,
+                plan_step_type="dispatch",
+                plan_version=self.plan.version,
+                extra={
+                    "agent": step.agent_name,
+                    "task": step.task,
+                    "dependsOn": list(step.depends_on),
+                    "revision": step.revision,
+                },
+            )
+
+        result = await self._run_step(step)
+
+        self._record_step_event(
+            step,
+            step.status,
+            result.error_message or result.error_code or "",
+        )
+        return result
+
+    async def _run_step(self, step: PlanStep) -> AgentResult:
+        """真正执行一个计划步骤（派发给对应业务 Agent）。"""
         spec = self.registry.get(step.agent_name)
         if spec is None:
             return AgentResult(
@@ -409,7 +894,12 @@ class SupervisorAgent:
         return self.revision_count < self.max_revisions
 
     def revise(self, decision: RoutingDecision) -> bool:
-        """修订计划。超过上限返回 False（调用方应转人工）。"""
+        """修订计划。超过上限返回 False（调用方应转人工）。
+
+        阶段 9.1：修订会 **bump 计划版本号**（`PlanState.revise()`）。
+        原先版本号恒为 1 —— 修订了几次都区分不出来，
+        Trace 里的 `plan_version` 也就失去了意义。
+        """
         if not self.can_revise():
             logger.warning(
                 "plan revision limit reached limit=%s, will handoff to human",
@@ -418,6 +908,9 @@ class SupervisorAgent:
             self._record_revision_limit()
             return False
         self.revision_count += 1
+        # 版本号 +1 —— 必须**先** bump 再记录，否则写进 Trace 的
+        # 还是旧版本号。
+        self.plan.revise()
         self._record_plan(decision, channel="revision")
         return True
 
@@ -478,14 +971,31 @@ class SupervisorAgent:
     async def _emit(on_event: Any, event_type: str, payload: dict[str, Any]) -> None:
         """调用事件回调（失败不影响主流程）。
 
-        回调可以是同步或异步的；传进来的是**事件字典**，
-        与 `run()` 产出的事件格式一致。
+        回调签名有两种，**都支持**：
+
+        1. `on_event(event)` —— 收整个事件字典 `{"type", "data"}`；
+        2. `on_event(event_type, payload)` —— 收拆开的类型与负载。
+
+        为什么要支持两种
+        ----------------
+        `run()` 内部用的是 `_push(event)`（单参数字典），
+        而 `execute_plan(on_event=...)` 的调用方（测试、Runner）
+        习惯用 `(event_type, payload)` 两参形式。
+
+        先按两参调用、失败再回退单参 —— 但**不能靠异常判断**，
+        因为单参回调收到两个参数会抛 `TypeError`，
+        而两参回调收到一个参数也会抛 —— 两种失败无法区分。
+
+        所以用**签名检查**（`inspect`）来判断，不靠试错。
         """
         if on_event is None:
             return
         try:
             event = {"type": event_type, "data": payload}
-            result = on_event(event)
+            if _accepts_two_args(on_event):
+                result = on_event(event_type, payload)
+            else:
+                result = on_event(event)
             if asyncio.iscoroutine(result):
                 await result
         except Exception:
@@ -772,7 +1282,17 @@ class SupervisorAgent:
                 yield event
 
             # ④ 计划里有步骤失败 -> 尝试修订一次计划（重跑未完成的步骤）
-            if self.plan.any_failed() and self.can_revise():
+            #
+            # 阶段 9.3：**计划在等确认时不能修订** ——
+            # 写操作的凭据是一次性的，重跑必然失败；
+            # 而且用户还没确认，重跑等于替用户做了决定。
+            if self.plan.is_waiting:
+                logger.info(
+                    "plan paused waiting for confirmation, skipping revision "
+                    "waiting_steps=%s",
+                    [s.step_id for s in self.plan.waiting_steps()],
+                )
+            elif self.plan.any_failed() and self.can_revise():
                 revised = self._revise_plan(user_input, results)
                 if revised is not None:
                     await _push({
@@ -783,6 +1303,7 @@ class SupervisorAgent:
                             "reason": revised.reason,
                             "steps": [s.to_dict() for s in revised.steps],
                             "revisionCount": self.revision_count,
+                            "planVersion": self.plan.version,
                         },
                     })
                     for event in _drain():
@@ -799,9 +1320,15 @@ class SupervisorAgent:
             answer = self.synthesize(user_input, results)
             self.execution.elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
             self.execution.answer = answer
-            self.execution.status = (
-                "SUCCESS" if all(r.success for r in results) else "PARTIAL"
-            )
+            # 阶段 9.3：计划级状态 —— 有步骤在等确认时，整个执行是
+            # "WAITING" 而不是 "PARTIAL"/"SUCCESS"。
+            # 说成"已完成"会让用户以为操作已经执行了。
+            if self.plan.is_waiting:
+                self.execution.status = "WAITING"
+            elif all(r.success for r in results):
+                self.execution.status = "SUCCESS"
+            else:
+                self.execution.status = "PARTIAL"
 
             yield {"type": "text", "content": answer}
             yield {"type": "done", "status": "FINISHED"}

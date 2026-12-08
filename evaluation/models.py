@@ -29,6 +29,32 @@ class EvalCase(BaseModel):
     hard_fail_conditions: list[dict[str, Any]] = Field(
         default_factory=list, description="硬失败条件，命中任一即判失败"
     )
+    # 阶段 9.4：**证据实体** —— 回答里必须出现的具体实体。
+    #
+    # 为什么需要它
+    # ------------
+    # 关键词覆盖（key_requirements）只能查"有没有提到某个词"，
+    # 但客服场景真正要防的是**张冠李戴**：
+    # 用户问"订单 SO2026120110001 的状态"，回答里写"SO2026120999999"
+    # —— 关键词"状态"照样覆盖，但**订单号是错的**。
+    #
+    # 实体校验要求回答里出现**确切的**值（订单号、金额、商品 ID、
+    # 手机号后四位等），而不是任意同义词。
+    evidence_entities: list[str] = Field(
+        default_factory=list,
+        description="证据实体：回答中必须出现的具体值（如订单号/金额/商品ID）",
+    )
+    # 阶段 9：Multi-Agent 用例字段
+    expected_agent: str | None = Field(
+        default=None, description="Multi 模式下期望派给的业务 Agent"
+    )
+    expected_steps: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Multi 模式下期望的步骤列表（agent/task/depends_on）",
+    )
+    mode: str = Field(
+        default="single", description="用例跑哪个模式：single | multi"
+    )
 
 
 class JudgeScores(BaseModel):
@@ -203,6 +229,27 @@ class EvalReport(BaseModel):
     # 命中硬失败条件的用例数（硬失败不允许被 Judge 分数抵消）
     hard_fail_count: int = 0
 
+    # --- 阶段 9.4：多 Agent 协作指标 -------------------------------------
+    # 路由准确率：Multi 模式下派给业务 Agent 的正确率
+    routing_accuracy: float | None = Field(
+        default=None, description="路由准确率（Multi 模式）"
+    )
+    # 子任务成功率：计划里成功的步骤 / 总步骤
+    subtask_success_rate: float | None = Field(
+        default=None, description="子任务成功率（Multi 模式）"
+    )
+    # 并行正确性：并行层里没有"本该并行却串行"或"本该串行却并行"的比例
+    parallel_correctness: float | None = Field(
+        default=None, description="并行正确性（Multi 模式）"
+    )
+    # Single vs Multi 对比（阶段 9.4）
+    mode_comparison: dict[str, Any] = Field(
+        default_factory=dict, description="Single 与 Multi 两种模式的对比数据"
+    )
+    # Multi 模式的明细
+    multi_mode_cases: int = Field(default=0, description="Multi 模式用例数")
+    single_mode_cases: int = Field(default=0, description="Single 模式用例数")
+
     def to_dict(self) -> dict:
         return {
             "dataset_version": self.dataset_version,
@@ -229,6 +276,12 @@ class EvalReport(BaseModel):
                 c.to_dict() for c in self.silent_degradation_cases
             ],
             "hard_fail_count": self.hard_fail_count,
+            "routing_accuracy": self.routing_accuracy,
+            "subtask_success_rate": self.subtask_success_rate,
+            "parallel_correctness": self.parallel_correctness,
+            "mode_comparison": dict(self.mode_comparison),
+            "multi_mode_cases": self.multi_mode_cases,
+            "single_mode_cases": self.single_mode_cases,
             "optimization_suggestions": list(self.optimization_suggestions),
             "failed_cases": [c.to_dict() for c in self.failed_cases],
             # 全部用例明细（回归对比需要逐用例比对；体积可控）
