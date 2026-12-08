@@ -74,6 +74,13 @@ class AgentExecutionState(BaseModel):
     user_id: str | None = None
     agent_name: str = "CustomerServiceAgent"
 
+    # --- 阶段 5：Multi-Agent 层级 ---
+    # root_task_id：根任务 ID。Single Agent 模式下等于 task_id；
+    # Multi 模式下由 Supervisor 派发，所有子层级共享同一个值。
+    root_task_id: str | None = None
+    # parent_task_id：父级任务 ID（根任务为 None）。
+    parent_task_id: str | None = None
+
     status: ExecutionStatus = ExecutionStatus.CREATED
     current_step: int = 0
     current_input: str = ""
@@ -101,6 +108,16 @@ class AgentExecutionState(BaseModel):
 
     # 取消信号：Harness 写入，Agent 每步检查
     cancel_requested: bool = False
+
+    def model_post_init(self, __context: Any) -> None:
+        """Single Agent 模式下 root_task_id 就是 task_id。
+
+        不让调用方每处都记得传 root_task_id —— 忘记传的话，
+        按根任务聚合时这条记录会"消失"（root_task_id 为 NULL 查不到）。
+        兜底成 task_id 至少保证记录可查。
+        """
+        if self.root_task_id is None:
+            self.root_task_id = self.task_id
 
     # -- 变更 ---------------------------------------------------------------
     def mark_running(self) -> None:
@@ -196,6 +213,8 @@ class AgentExecutionState(BaseModel):
             "conversation_id": self.conversation_id,
             "user_id": self.user_id,
             "agent_name": self.agent_name,
+            "root_task_id": self.root_task_id,
+            "parent_task_id": self.parent_task_id,
             "status": str(self.status),
             "current_step": self.current_step,
             "current_input": self.current_input,

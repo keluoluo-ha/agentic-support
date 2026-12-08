@@ -34,6 +34,7 @@ class AgentTraceRecord(Base):
         Index("idx_agent_trace_task_id", "task_id"),
         Index("idx_agent_trace_conversation", "conversation_id"),
         Index("idx_agent_trace_user", "user_id"),
+        Index("idx_agent_trace_root", "root_task_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -41,6 +42,9 @@ class AgentTraceRecord(Base):
     conversation_id: Mapped[str | None] = mapped_column(String(255), index=True)
     user_id: Mapped[str | None] = mapped_column(String(255), index=True)
     agent_name: Mapped[str] = mapped_column(String(64), nullable=False, default="CustomerServiceAgent")
+    # --- 阶段 5：Multi-Agent 层级 ---
+    root_task_id: Mapped[str | None] = mapped_column(String(64), comment="根任务ID（Multi-Agent 聚合用）")
+    parent_task_id: Mapped[str | None] = mapped_column(String(64), comment="父级任务ID")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="RUNNING")
     skill_names: Mapped[str | None] = mapped_column(Text, comment="本次加载的Skill，逗号分隔")
     session_role: Mapped[str | None] = mapped_column(String(32), comment="会话角色（visitor/member/developer）")
@@ -97,6 +101,8 @@ class AgentTraceStore:
                     conversation_id=trace.conversation_id,
                     user_id=trace.user_id,
                     agent_name=trace.agent_name,
+                    root_task_id=trace.root_task_id or trace.task_id,
+                    parent_task_id=trace.parent_task_id,
                     status=trace.status,
                     skill_names=",".join(trace.selected_skills) or None,
                     session_role=trace.session_role,
@@ -145,6 +151,46 @@ class AgentTraceStore:
         except Exception:
             logger.exception("load agent trace failed task_id=%s", task_id)
             return None
+
+    @staticmethod
+    def list_by_root(root_task_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """按根任务 ID 列出**所有**层级的轨迹（阶段 5）。
+
+        Multi-Agent 模式下一次用户请求会产生多条轨迹（根 Supervisor + 各级子 Agent）。
+        父级先创建、子级后创建，按 id 升序即为调用顺序。
+
+        返回的是**结构化摘要**（不含完整 steps JSON）——
+        完整轨迹太大，聚合接口不该把它们全塞进内存。
+        """
+        try:
+            with SessionLocal() as db:
+                rows = (
+                    db.query(AgentTraceRecord)
+                    .filter(AgentTraceRecord.root_task_id == root_task_id)
+                    .order_by(AgentTraceRecord.id.asc())
+                    .limit(limit)
+                    .all()
+                )
+                return [
+                    {
+                        "task_id": row.task_id,
+                        "agent_name": row.agent_name,
+                        "root_task_id": row.root_task_id,
+                        "parent_task_id": row.parent_task_id,
+                        "status": row.status,
+                        "step_count": row.step_count,
+                        "tool_call_count": row.tool_call_count,
+                        "tool_error_count": row.tool_error_count,
+                        "total_tokens": row.total_tokens,
+                        "elapsed_ms": row.elapsed_ms,
+                        "error_code": row.error_code,
+                        "created_at": row.created_at.isoformat() if row.created_at else None,
+                    }
+                    for row in rows
+                ]
+        except Exception:
+            logger.exception("list agent traces by root failed root_task_id=%s", root_task_id)
+            return []
 
 
 def create_trace_tables() -> None:

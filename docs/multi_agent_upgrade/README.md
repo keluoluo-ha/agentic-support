@@ -25,6 +25,8 @@
 | 阶段 1 | [STAGE1_REPORT.md](STAGE1_REPORT.md) | 情感业务整体移除，客服化基础完成 |
 | 阶段 2 | [STAGE2_REPORT.md](STAGE2_REPORT.md) | AgentRunner 统一入口 + ContextVar + 角色鉴权修复 |
 | 阶段 3 | [STAGE3_REPORT.md](STAGE3_REPORT.md) | 提示词注册表 + Skill 领域拆分 + 记忆治理 + RAG 编排层 |
+| 阶段 4 | [STAGE4_REPORT.md](STAGE4_REPORT.md) | RequestContext + Port/Adapter + 业务工具 + 护栏 + 审计表 |
+| 阶段 5 | [STAGE5_REPORT.md](STAGE5_REPORT.md) | AgentRegistry + AgentSpec + AgentResult/PlanStep/PlanState + AgentAsTool + 任务层级字段 |
 
 ## 核心结论
 

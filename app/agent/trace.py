@@ -38,6 +38,44 @@ class StepKind(StrEnum):
     LIFECYCLE = "LIFECYCLE"         # 任务开始/结束/取消
     ERROR = "ERROR"                 # 步骤级异常
     GUARDRAIL = "GUARDRAIL"         # 护栏拦截（阶段 4.7）
+    # --- 阶段 5：Multi-Agent ---
+    PLAN_UPDATED = "PLAN_UPDATED"   # 计划创建/修订（记录步骤类型）
+    PLAN_STEP = "PLAN_STEP"         # 单个计划步骤的执行
+    AGENT_DISPATCH = "AGENT_DISPATCH"  # 派发给子 Agent
+    AGENT_RESULT = "AGENT_RESULT"   # 子 Agent 返回结果
+    # --- 阶段 5：业务事件类型 ---
+    # 与 business_audit_log 分开存储：这里是 Agent 的运行轨迹，
+    # 那里是对外可审计的业务日志。
+    CONFIRMATION_GRANTED = "CONFIRMATION_GRANTED"  # 用户确认了写操作
+    TICKET_CREATED = "TICKET_CREATED"              # 建了工单
+    HANDOFF = "HANDOFF"                            # 转人工
+
+
+class BusinessEventKind(StrEnum):
+    """业务事件类型（阶段 5.5）。
+
+    这些是**业务语义**的事件，描述"系统做了什么"，与
+    `StepKind` 的"执行过程"是两回事。
+
+    单独列一个枚举而不是混进 `StepKind` 的理由：业务事件将来要
+    对外暴露给业务系统（工单系统、坐席工作台），它们的语义要稳定，
+    不能随着执行细节的调整而变。
+    """
+
+    PLAN_UPDATED = "PLAN_UPDATED"
+    CONFIRMATION_GRANTED = "CONFIRMATION_GRANTED"
+    TICKET_CREATED = "TICKET_CREATED"
+    HANDOFF = "HANDOFF"
+
+
+# 业务事件 -> 对应的 StepKind（业务事件在 Trace 里用各自的 StepKind 承载，
+# 这样按 kind 过滤时能把业务事件单独筛出来）
+_BUSINESS_EVENT_STEPS: dict[str, StepKind] = {
+    BusinessEventKind.PLAN_UPDATED.value: StepKind.PLAN_UPDATED,
+    BusinessEventKind.CONFIRMATION_GRANTED.value: StepKind.CONFIRMATION_GRANTED,
+    BusinessEventKind.TICKET_CREATED.value: StepKind.TICKET_CREATED,
+    BusinessEventKind.HANDOFF.value: StepKind.HANDOFF,
+}
 
 
 class StepStatus(StrEnum):
@@ -170,6 +208,13 @@ class TraceStep:
     tool_result_summary: str | None = None
     tool_call_id: str | None = None
     attempt: int = 1
+    # --- 阶段 5：计划记录 ---
+    # 计划相关步骤（PLAN_UPDATED / PLAN_STEP / AGENT_DISPATCH / AGENT_RESULT）
+    # 用这三个字段承载"步骤类型"与"计划版本"，避免为每种计划语义
+    # 各开一个 TraceStep 字段。
+    plan_step_id: str | None = None
+    plan_step_type: str | None = None
+    plan_version: int | None = None
     # 错误
     error_code: str | None = None
     error_category: str | None = None
@@ -199,6 +244,9 @@ class TraceStep:
             "tool_result_summary": self.tool_result_summary,
             "tool_call_id": self.tool_call_id,
             "attempt": self.attempt,
+            "plan_step_id": self.plan_step_id,
+            "plan_step_type": self.plan_step_type,
+            "plan_version": self.plan_version,
             "error_code": self.error_code,
             "error_category": self.error_category,
             "error_message": self.error_message,
@@ -216,6 +264,14 @@ class AgentTrace:
     conversation_id: str | None = None
     user_id: str | None = None
     agent_name: str = "CustomerServiceAgent"
+    # --- 阶段 5：Multi-Agent 层级 ---
+    # root_task_id：根任务 ID。Single Agent 模式 == task_id；
+    # Multi 模式由 Supervisor 向下传递，所有层级共享同一个值。
+    # 按根任务聚合轨迹时用它（task_id 各不相同）。
+    root_task_id: str | None = None
+    # parent_task_id：父级任务的 task_id。根任务为 None。
+    # 用于还原调用树。
+    parent_task_id: str | None = None
     status: str = "RUNNING"
     started_at: float = field(default_factory=time.time)
     ended_at: float | None = None
@@ -275,6 +331,34 @@ class AgentTrace:
         step = TraceStep(step_id=self.next_step_id(), kind=kind, **kwargs)
         return self.add_step(step)
 
+    # -- 业务事件（阶段 5.5） -----------------------------------------------
+    def record_business_event(
+        self,
+        event: BusinessEventKind,
+        *,
+        summary: str = "",
+        status: StepStatus = StepStatus.OK,
+        **extra: Any,
+    ) -> TraceStep:
+        """记录一个业务事件。
+
+        业务事件（建工单、用户确认、转人工）与 `business_audit_log`
+        **分开存储**：那里是对外可审计的业务日志，这里是 Agent 的运行轨迹。
+        两者的写入时机、内容粒度、保留期都不同。
+
+        统一走 `extra` 传业务字段（工单号、确认凭据 ID 等），
+        写 Trace 前会做脱敏。
+        """
+        payload = dict(extra)
+        if summary:
+            payload["summary"] = summary
+        return self.record(
+            StepKind(event) if event in _BUSINESS_EVENT_STEPS else StepKind.LIFECYCLE,
+            status=status,
+            tool_name=event.value.lower(),
+            extra=payload,
+        )
+
     # -- 序列化 -------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -282,6 +366,8 @@ class AgentTrace:
             "conversation_id": self.conversation_id,
             "user_id": self.user_id,
             "agent_name": self.agent_name,
+            "root_task_id": self.root_task_id,
+            "parent_task_id": self.parent_task_id,
             "status": self.status,
             "started_at": self.started_at,
             "ended_at": self.ended_at,

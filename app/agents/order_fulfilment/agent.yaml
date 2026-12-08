@@ -1,0 +1,56 @@
+# 订单履约 Agent 规格（阶段 5 基础设施示例）
+#
+# 说明：本阶段先落"只读"能力 —— 订单/物流查询工具在阶段 4 已就绪。
+# 阶段 7 会补写操作工具（取消/退款/改地址）与确认流程，
+# 届时在这里追加 tools 即可，无需改代码。
+
+name: OrderFulfilmentAgent
+description: 处理订单查询、订单状态跟踪、物流轨迹与配送异常等订单履约相关的问题
+version: 1.0.0
+
+tools:
+  - order_get
+  - order_list_recent
+  - order_get_status
+  - logistics_track
+  - logistics_list_exceptions
+  - get_current_datetime
+  - ask_human
+  - terminate
+
+prompt_ids:
+  system: customer_service.system
+  next_step: customer_service.next_step
+  rereading: customer_service.rereading
+
+# 执行限制（键名与 HarnessLimits 字段同名）
+limits:
+  max_steps: 8
+  max_tool_calls: 12
+  tool_timeout: 30
+  total_timeout: 60
+
+# 数据域：只能访问当前用户自己的订单/物流
+data_scope: own
+# 风险等级：只读查询，低风险
+risk: low
+
+domains:
+  - order
+  - logistics
+
+keywords:
+  - 订单
+  - 物流
+  - 快递
+  - 发货
+  - 运单
+  - 配送
+  - 签收
+  - 退款进度
+  - 取消订单
+
+intents:
+  - "订单.*(状态|到哪|进度)"
+  - "(物流|快递).*(轨迹|到哪|查询)"
+  - "什么时候.*(发货|送达)"

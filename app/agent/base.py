@@ -67,8 +67,16 @@ class BaseAgent(ABC):
         if user_id is not None:
             self.execution.user_id = user_id
         if task_id is not None:
+            old_task_id = self.execution.task_id
             self.execution.task_id = task_id
             self.trace.task_id = task_id
+            # 阶段 5：root_task_id 若还是自动兜底出来的（== 旧 task_id），
+            # 必须跟着一起改 —— 否则 task_id 变了、root_task_id 还指着旧值，
+            # 这条记录在按根任务聚合时会挂到不存在的根任务下面。
+            if self.execution.root_task_id == old_task_id:
+                self.execution.root_task_id = task_id
+            if self.trace.root_task_id is None or self.trace.root_task_id == old_task_id:
+                self.trace.root_task_id = self.execution.root_task_id
             self.trace.conversation_id = conversation_id
             self.trace.user_id = user_id
 

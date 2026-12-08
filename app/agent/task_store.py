@@ -38,6 +38,7 @@ class AgentTask(Base):
     __table_args__ = (
         Index("idx_agent_task_conversation", "conversation_id"),
         Index("idx_agent_task_user", "user_id"),
+        Index("idx_agent_task_root", "root_task_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -45,6 +46,12 @@ class AgentTask(Base):
     conversation_id: Mapped[str | None] = mapped_column(String(255))
     user_id: Mapped[str | None] = mapped_column(String(255))
     agent_name: Mapped[str] = mapped_column(String(64), nullable=False, default="CustomerServiceAgent")
+    # --- 阶段 5：Multi-Agent 层级 ---
+    # root_task_id：根任务 ID。Single Agent 模式 == task_id；
+    # Multi 模式下所有层级共享同一个值 —— 按根任务聚合轨迹时用它。
+    root_task_id: Mapped[str | None] = mapped_column(String(64), comment="根任务ID（Multi-Agent 聚合用）")
+    # parent_task_id：父级任务 ID（根任务为 NULL）。
+    parent_task_id: Mapped[str | None] = mapped_column(String(64), comment="父级任务ID")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default=STATUS_CREATED)
     current_step: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -104,6 +111,8 @@ class AgentTaskStore:
                     "conversation_id": row.conversation_id,
                     "user_id": row.user_id,
                     "agent_name": row.agent_name,
+                    "root_task_id": row.root_task_id,
+                    "parent_task_id": row.parent_task_id,
                     "status": row.status,
                     "current_step": row.current_step,
                     "total_tokens": row.total_tokens,
@@ -115,6 +124,41 @@ class AgentTaskStore:
         except Exception:
             logger.exception("get agent task failed task_id=%s", task_id)
             return None
+
+    @staticmethod
+    def list_by_root(root_task_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """按根任务 ID 列出**所有**层级的任务（阶段 5）。
+
+        Multi-Agent 模式下一次用户请求会产生多条任务记录（根 + 各级子 Agent）。
+        父级任务先创建、子任务后创建，所以按 id 升序返回即为**调用顺序**。
+        """
+        try:
+            with SessionLocal() as db:
+                rows = (
+                    db.query(AgentTask)
+                    .filter(AgentTask.root_task_id == root_task_id)
+                    .order_by(AgentTask.id.asc())
+                    .limit(limit)
+                    .all()
+                )
+                return [
+                    {
+                        "task_id": row.task_id,
+                        "agent_name": row.agent_name,
+                        "root_task_id": row.root_task_id,
+                        "parent_task_id": row.parent_task_id,
+                        "status": row.status,
+                        "current_step": row.current_step,
+                        "total_tokens": row.total_tokens,
+                        "elapsed_ms": row.elapsed_ms,
+                        "error_code": row.error_code,
+                        "created_at": row.created_at.isoformat() if row.created_at else None,
+                    }
+                    for row in rows
+                ]
+        except Exception:
+            logger.exception("list agent tasks by root failed root_task_id=%s", root_task_id)
+            return []
 
     @staticmethod
     def list_tasks(user_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:

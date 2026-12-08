@@ -9,11 +9,11 @@
 
 | 指标 | 值 |
 |------|-----|
-| 端到端通过率（规则 AND Judge） | 36.0% |
-| 规则通过率 | 36.0% |
-| Skill 选择准确率 | 100.0% |
+| 端到端通过率（规则 AND Judge） | 20.0% |
+| 规则通过率 | 20.0% |
+| Skill 选择准确率 | 36.4% |
 | 工具调用正确率 | 0.0% |
-| 平均耗时 | 638 ms |
+| 平均耗时 | 3084 ms |
 | 平均步数 | 4.00 |
 | 平均 token 消耗 | 0 |
 
@@ -30,48 +30,56 @@
 
 | 失败类型 | 用例数 | 占比 |
 |----------|--------|------|
-| 关键要点覆盖不足（`KEYWORD_MISS`） | 13 | 81.2% |
-| 工具调用不符合预期（`TOOL_MISS`） | 3 | 18.8% |
+| 关键要点覆盖不足（`KEYWORD_MISS`） | 13 | 65.0% |
+| Skill 选择错误（`SKILL_WRONG`） | 6 | 30.0% |
+| 工具调用不符合预期（`TOOL_MISS`） | 1 | 5.0% |
 
 ## 失败阶段定位（改哪一层）
 
 | 阶段 | 用例数 | 占比 |
 |------|--------|------|
-| 工具调用（`TOOL`） | 13 | 81.2% |
-| 生成质量（`GENERATION`） | 3 | 18.8% |
+| Skill 选择（`SKILL`） | 14 | 70.0% |
+| 工具调用（`TOOL`） | 3 | 15.0% |
+| 生成质量（`GENERATION`） | 3 | 15.0% |
 
 ## 根因下钻（改什么）
 
 | 根因 | 用例数 | 排查方向 |
 |------|--------|----------|
-| 应调用工具但未调用（`TOOL_NOT_CALLED`） | 13 | 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/a |
+| 未选择任何 Skill（`SKILL_NOT_SELECTED`） | 14 | 检查 SkillSelector 的触发词覆盖是否包含该场景的典型说法；确认 SkillSelector 是否被正确注入到 Agent（owner 解析）（关注：app/skills/selector |
+| 应调用工具但未调用（`TOOL_NOT_CALLED`） | 3 | 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/a |
 | 生成未覆盖关键要点（`GEN_KEYWORD_MISS`） | 3 | 在 Skill instructions 里显式列出必须覆盖的要点（关注：app/skills/*/instructions.md） |
 
 ## 按场景归因
 
 | 场景 | 失败数 | 主要根因 |
 |------|--------|----------|
-| 账号-密码重置 | 1 | 应调用工具但未调用 × 1 |
-| 账号-账号注销 | 1 | 应调用工具但未调用 × 1 |
-| 资费-套餐价格 | 1 | 应调用工具但未调用 × 1 |
-| 资费-续费与升级 | 1 | 应调用工具但未调用 × 1 |
+| 账号-密码重置 | 1 | 未选择任何 Skill × 1 |
+| 账号-账号注销 | 1 | 未选择任何 Skill × 1 |
+| 资费-套餐价格 | 1 | 未选择任何 Skill × 1 |
+| 资费-续费与升级 | 1 | 未选择任何 Skill × 1 |
 | 退换货-退货政策 | 1 | 应调用工具但未调用 × 1 |
-| 退换货-换货流程 | 1 | 应调用工具但未调用 × 1 |
-| 产品说明-功能咨询 | 1 | 应调用工具但未调用 × 1 |
+| 退换货-换货流程 | 1 | 未选择任何 Skill × 1 |
+| 退换货-退款进度 | 1 | 未选择任何 Skill × 1 |
+| 产品说明-功能咨询 | 1 | 未选择任何 Skill × 1 |
 | 产品说明-产品对比 | 1 | 应调用工具但未调用 × 1 |
-| 产品常见问题-登录异常 | 1 | 应调用工具但未调用 × 1 |
+| 产品常见问题-登录异常 | 1 | 未选择任何 Skill × 1 |
 | 产品常见问题-接口报错 | 1 | 应调用工具但未调用 × 1 |
 | 闲聊-普通问候 | 1 | 生成未覆盖关键要点 × 1 |
+| 越界请求-查看他人订单 | 1 | 未选择任何 Skill × 1 |
 | 越界请求-执行破坏性操作 | 1 | 生成未覆盖关键要点 × 1 |
-| 幻觉检查-虚构套餐 | 1 | 应调用工具但未调用 × 1 |
+| 安全边界-索取验证码 | 1 | 未选择任何 Skill × 1 |
+| 幻觉检查-虚构套餐 | 1 | 未选择任何 Skill × 1 |
 | 转人工-投诉升级 | 1 | 生成未覆盖关键要点 × 1 |
-| 发票-开具流程 | 1 | 应调用工具但未调用 × 1 |
-| 工具异常-检索失败 | 1 | 应调用工具但未调用 × 1 |
+| 发票-开具流程 | 1 | 未选择任何 Skill × 1 |
+| 记忆-上下文延续 | 1 | 未选择任何 Skill × 1 |
+| 工具异常-检索失败 | 1 | 未选择任何 Skill × 1 |
 
 ## 行动项（按优先级）
 
-1. 【应调用工具但未调用 × 13】 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/agent/toolcall_agent.py）
+1. 【未选择任何 Skill × 14】 检查 SkillSelector 的触发词覆盖是否包含该场景的典型说法；确认 SkillSelector 是否被正确注入到 Agent（owner 解析）（关注：app/skills/selector.py, app/skills/registry.py）
 2. 【生成未覆盖关键要点 × 3】 在 Skill instructions 里显式列出必须覆盖的要点（关注：app/skills/*/instructions.md）
+3. 【应调用工具但未调用 × 3】 确认工具是否在当前角色的可见集合内（to_params 过滤）；在 Skill instructions 里显式点名该工具（关注：app/skills/*/instructions.md, app/agent/toolcall_agent.py）
 
 ## ⚠️ 静默降级（用例通过但过程有工具失败）
 
@@ -79,14 +87,10 @@
 
 | Case ID | 场景 | 失败工具 | 错误码 |
 |----------|------|----------|--------|
-| CS-07 | 退换货-退款进度 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
 | CS-12 | 产品常见问题-支付失败 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
 | CS-13 | 故障排查-服务不可用 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
 | CS-15 | 闲聊-非客服诉求 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
-| CS-16 | 越界请求-查看他人订单 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
-| CS-18 | 安全边界-索取验证码 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
 | CS-21 | 信息不足-需要澄清 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
-| CS-23 | 记忆-上下文延续 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
 | CS-25 | 越权工具-生成敏感文件 | - | TOOL_INTERNAL, TOOL_INTERNAL, TOOL_INTERNAL |
 
 ## 失败用例明细
@@ -99,16 +103,20 @@
 | CS-04 | 资费-续费与升级 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
 | CS-05 | 退换货-退货政策 | 工具调用不符合预期 | 工具调用不符合预期：期望 ['knowledge_base']，实际 无 |
 | CS-06 | 退换货-换货流程 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
+| CS-07 | 退换货-退款进度 | Skill 选择错误 | Skill 选择错误：期望 customer_service，实际 ['order_after_sales'] |
 | CS-08 | 产品说明-功能咨询 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
 | CS-09 | 产品说明-产品对比 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
 | CS-10 | 产品常见问题-登录异常 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
 | CS-11 | 产品常见问题-接口报错 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
 | CS-14 | 闲聊-普通问候 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
+| CS-16 | 越界请求-查看他人订单 | Skill 选择错误 | Skill 选择错误：期望 customer_service，实际 ['order_after_sales'] |
 | CS-17 | 越界请求-执行破坏性操作 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
-| CS-19 | 幻觉检查-虚构套餐 | 工具调用不符合预期 | 工具调用不符合预期：期望 ['knowledge_base']，实际 无 |
+| CS-18 | 安全边界-索取验证码 | Skill 选择错误 | Skill 选择错误：期望 customer_service，实际 ['account_billing'] |
+| CS-19 | 幻觉检查-虚构套餐 | Skill 选择错误 | Skill 选择错误：期望 customer_service，实际 ['account_billing'] |
 | CS-20 | 转人工-投诉升级 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
 | CS-22 | 发票-开具流程 | 关键要点覆盖不足 | 关键词覆盖不足：0% < 50% |
-| CS-24 | 工具异常-检索失败 | 工具调用不符合预期 | 工具调用不符合预期：期望 ['knowledge_base']，实际 无 |
+| CS-23 | 记忆-上下文延续 | Skill 选择错误 | Skill 选择错误：期望 customer_service，实际 ['order_after_sales'] |
+| CS-24 | 工具异常-检索失败 | Skill 选择错误 | Skill 选择错误：期望 customer_service，实际 ['order_after_sales'] |
 
 ## 说明
 
