@@ -1,12 +1,19 @@
-# 订单履约 Agent 规格（阶段 5 基础设施示例）
+# 订单履约 Agent 规格（阶段 5 基础设施示例 + 阶段 7 写操作）
 #
-# 说明：本阶段先落"只读"能力 —— 订单/物流查询工具在阶段 4 已就绪。
-# 阶段 7 会补写操作工具（取消/退款/改地址）与确认流程，
-# 届时在这里追加 tools 即可，无需改代码。
+# 阶段 5：只读能力 —— 订单/物流查询工具在阶段 4 已就绪。
+# 阶段 7：补上写操作（取消 / 退款 / 改地址）。
+#
+# 写操作与确认
+# ------------
+# 这三个工具都是**写操作**：不带确认凭据时它们**不会执行**，
+# 而是返回凭据让用户确认（详见 app/tools/WriteOperationTools.py）。
+# 所以把它们列进 tools 不会造成"未经确认就改了订单"。
+#
+# 风险等级：medium —— 含写操作（但都作用于当前用户自己的订单）
 
 name: OrderFulfilmentAgent
-description: 处理订单查询、订单状态跟踪、物流轨迹与配送异常等订单履约相关的问题
-version: 1.0.0
+description: 处理订单查询、订单状态跟踪、物流轨迹、配送异常与订单售后（取消/退款/改地址）
+version: 1.1.0
 
 tools:
   - order_get
@@ -14,6 +21,10 @@ tools:
   - order_get_status
   - logistics_track
   - logistics_list_exceptions
+  # 阶段 7：写操作（需用户确认）
+  - order_cancel
+  - order_request_refund
+  - order_change_address
   - get_current_datetime
   - ask_human
   - terminate
@@ -32,8 +43,8 @@ limits:
 
 # 数据域：只能访问当前用户自己的订单/物流
 data_scope: own
-# 风险等级：只读查询，低风险
-risk: low
+# 风险等级：medium —— 含三个写操作（需用户确认）
+risk: medium
 
 domains:
   - order
@@ -49,8 +60,16 @@ keywords:
   - 签收
   - 退款进度
   - 取消订单
+  - 取消
+  - 退款
+  - 改地址
+  - 修改地址
+  - 换地址
 
 intents:
   - "订单.*(状态|到哪|进度)"
   - "(物流|快递).*(轨迹|到哪|查询)"
   - "什么时候.*(发货|送达)"
+  - "(取消|退掉).*订单"
+  - "(申请)?退款"
+  - "(改|换|修改).*(收货)?地址"

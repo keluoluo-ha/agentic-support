@@ -63,6 +63,11 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "order_get_status",
         "logistics_track",
         "logistics_list_exceptions",
+        # 阶段 7：写操作工具（需用户确认）
+        "order_cancel",
+        "order_request_refund",
+        "order_change_address",
+        "customer_update_contact",
     ),
     ROLE_AGENT: (
         "get_current_datetime",
@@ -86,6 +91,11 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "order_get_status",
         "logistics_track",
         "logistics_list_exceptions",
+        # 阶段 7：写操作工具（需用户确认）
+        "order_cancel",
+        "order_request_refund",
+        "order_change_address",
+        "customer_update_contact",
     ),
     ROLE_ADMIN: (
         "get_current_datetime",
@@ -108,6 +118,11 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "order_get_status",
         "logistics_track",
         "logistics_list_exceptions",
+        # 阶段 7：写操作工具（需用户确认）
+        "order_cancel",
+        "order_request_refund",
+        "order_change_address",
+        "customer_update_contact",
     ),
 }
 
@@ -318,6 +333,42 @@ BUSINESS_TOOL_METADATA: dict[str, ToolMetadata] = {
         name="logistics_list_exceptions", category=CATEGORY_BUSINESS,
         description="查询物流异常", read_only=True, timeout=10.0,
         data_scope=DATA_SCOPE_OWN, required_permissions=["logistics.read"],
+    ),
+    # -- 写操作（阶段 7） ---------------------------------------------------
+    # `requires_confirmation=True` —— 执行前必须拿到有效的确认凭据。
+    # `read_only=False` —— 写操作，不能默认开放给所有人。
+    # `risk=high` —— 会改变业务状态。
+    "order_cancel": ToolMetadata(
+        name="order_cancel", category=CATEGORY_BUSINESS,
+        description="取消当前用户的订单（需要用户确认）",
+        read_only=False, timeout=15.0, risk="high",
+        data_scope=DATA_SCOPE_OWN, requires_confirmation=True,
+        required_permissions=["order.write"],
+        side_effects=["order.status=CANCELLED"],
+    ),
+    "order_request_refund": ToolMetadata(
+        name="order_request_refund", category=CATEGORY_BUSINESS,
+        description="为当前用户的订单申请退款（需要用户确认）",
+        read_only=False, timeout=15.0, risk="high",
+        data_scope=DATA_SCOPE_OWN, requires_confirmation=True,
+        required_permissions=["order.write"],
+        side_effects=["order.status=REFUND_PENDING"],
+    ),
+    "order_change_address": ToolMetadata(
+        name="order_change_address", category=CATEGORY_BUSINESS,
+        description="修改当前用户某个订单的收货地址（需要用户确认）",
+        read_only=False, timeout=15.0, risk="high",
+        data_scope=DATA_SCOPE_OWN, requires_confirmation=True,
+        required_permissions=["order.write"],
+        side_effects=["order.address=CHANGED"],
+    ),
+    "customer_update_contact": ToolMetadata(
+        name="customer_update_contact", category=CATEGORY_BUSINESS,
+        description="更新当前用户的联系方式（需要用户确认）",
+        read_only=False, timeout=15.0, risk="high",
+        data_scope=DATA_SCOPE_OWN, requires_confirmation=True,
+        required_permissions=["customer.write"],
+        side_effects=["customer.contact=UPDATED"],
     ),
 }
 

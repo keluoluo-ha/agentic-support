@@ -106,6 +106,11 @@ TOOL_FACTORIES: dict[str, str] = {
     "order_get_status": "app.tools.OrderTools:OrderGetStatusTool",
     "logistics_track": "app.tools.LogisticsTools:LogisticsTrackTool",
     "logistics_list_exceptions": "app.tools.LogisticsTools:LogisticsListExceptionsTool",
+    # 阶段 7：写操作工具（需要用户确认）
+    "order_cancel": "app.tools.WriteOperationTools:OrderCancelTool",
+    "order_request_refund": "app.tools.WriteOperationTools:OrderRequestRefundTool",
+    "order_change_address": "app.tools.WriteOperationTools:OrderChangeAddressTool",
+    "customer_update_contact": "app.tools.WriteOperationTools:CustomerUpdateContactTool",
 }
 
 

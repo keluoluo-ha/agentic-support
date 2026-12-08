@@ -66,6 +66,169 @@ class ManusReplyRequest(BaseModel):
     role: str | None = Field(default=None)
 
 
+class ConfirmRequest(BaseModel):
+    """写操作确认（阶段 7）。"""
+
+    # 用户 ID —— 确认凭据绑定用户，防止跨用户冒用
+    user_id: str = Field(alias="userId", min_length=1)
+    # 写操作的参数（必须与确认时**完全一致**，否则原确认失效）
+    params: dict[str, Any] = Field(default_factory=dict)
+    chat_id: str | None = Field(default=None, alias="chatId")
+    run_id: str | None = Field(default=None, alias="runId")
+
+
+@router.post("/ai/manus/confirm/{token}")
+async def confirm(token: str, request: ConfirmRequest):
+    """确认一个待执行的写操作，并携带凭据重新执行（阶段 7）。
+
+    任务书 7.3：「通过 SSE 的 `confirm` 事件通知用户；
+    新增接口 `POST /api/ai/manus/confirm/{token}`；确认后携带凭据重新执行。」
+
+    流程
+    ----
+    1. 校验凭据（存在 / 未过期 / 未用过 / 是本人）；
+    2. **标记已确认**（不是已消费 —— 消费发生在真正执行时）；
+    3. 带上凭据重新执行对应的写操作。
+
+    为什么第 2 步是"标记已确认"而不是"标记已消费"
+    ---------------------------------------------
+    执行是**另一件事**：Agent 需要拿着凭据再调一次写工具。
+    如果这里就把凭据消费掉，执行时会因"已被使用"被拒。
+    凭据的消费发生在**写工具真正执行**的那一刻（`consume()`）。
+
+    安全
+    ----
+    - 凭据绑定 user_id —— A 的确认不能替 B 确认；
+    - 凭据绑定动作与对象 —— 不能用"取消订单"的确认去退款；
+    - 凭据绑定参数摘要 —— **篡改参数后原确认失效**；
+    - 有效期 5 分钟 —— 过期要重新发起。
+    """
+    from app.ports.confirmation import (
+        ConfirmationError,
+        get_confirmation_service,
+    )
+
+    service = get_confirmation_service()
+    try:
+        credential = service.confirm(token, user_id=request.user_id)
+    except ConfirmationError as exc:
+        raise HTTPException(status_code=400, detail=exc.to_dict()) from exc
+
+    logger.info(
+        "write action confirmed action=%s target=%s user=%s token=%s",
+        credential.action, credential.target, request.user_id, token[:8],
+    )
+
+    # 带上凭据重新执行：把凭据注入到参数里，由写工具消费
+    execution = await _execute_confirmed_write(
+        credential,
+        request.params,
+        user_id=request.user_id,
+        chat_id=request.chat_id,
+        run_id=request.run_id,
+    )
+
+    # **写操作被拒 -> 必须报错**，不能返回 200。
+    # 写工具在凭据校验失败时返回 `ok=false`（而不是抛异常），
+    # 所以这里要显式检查结果，否则前端会以为操作成功了。
+    if not execution.get("ok", False):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": execution.get("error_code", "WRITE_REJECTED"),
+                "message": execution.get("error", "写操作未能执行"),
+            },
+        )
+
+    return execution
+
+
+async def _execute_confirmed_write(
+    credential: Any,
+    params: dict[str, Any],
+    *,
+    user_id: str,
+    chat_id: str | None,
+    run_id: str | None,
+) -> dict[str, Any]:
+    """带凭据重新执行写操作。
+
+    直接调写工具（而不是让模型再"翻译"一遍参数）——
+    用户确认的就是这些参数，让模型再翻译一次反而多一次出错机会。
+
+    但**必须注入可信的 RequestContext** —— 写工具的归属校验
+    （"这是你的订单吗"）完全依赖它，不能靠模型传的参数。
+    """
+    from app.agent.context import execution_context
+
+    action = credential.action
+    payload = dict(params or {})
+    payload["confirmation_token"] = credential.token
+
+    tool = _build_write_tool(action)
+    if tool is None:
+        raise HTTPException(status_code=400, detail=f"未知的写操作：{action}")
+
+    with execution_context(
+        task_id=run_id or credential.task_id,
+        user_id=user_id,
+        conversation_id=chat_id or credential.conversation_id,
+        root_task_id=credential.root_task_id,
+        agent_name="ConfirmationService",
+    ):
+        from app.ports.request_context import request_context
+
+        with request_context(_context_for(user_id, run_id, chat_id, credential)):
+            result = await tool.ainvoke(payload)
+
+    # 解析写工具的统一返回格式，识别"执行被拒"
+    parsed: dict[str, Any] = {}
+    try:
+        parsed = json.loads(result) if isinstance(result, str) else {}
+    except (ValueError, TypeError):
+        parsed = {}
+
+    return {
+        "status": "EXECUTED" if parsed.get("ok") else "REJECTED",
+        "ok": bool(parsed.get("ok")),
+        "action": action,
+        "target": credential.target,
+        "confirmationToken": credential.token,
+        "error": parsed.get("error"),
+        "error_code": parsed.get("error_code"),
+        "result": parsed if parsed else result,
+    }
+
+
+def _build_write_tool(action: str):
+    """按动作名构造写操作工具实例。"""
+    from app.agent.factory import TOOL_FACTORIES, _instantiate
+
+    dotted = TOOL_FACTORIES.get(action)
+    if dotted is None:
+        return None
+    try:
+        return _instantiate(dotted)
+    except Exception:
+        logger.exception("build write tool failed action=%s", action)
+        return None
+
+
+def _context_for(
+    user_id: str, run_id: str | None, chat_id: str | None, credential: Any
+):
+    """构造可信请求上下文（写操作的归属校验依赖它）。"""
+    from app.ports.request_context import RequestContext
+
+    return RequestContext(
+        user_id=user_id,
+        role=DEFAULT_ROLE,
+        conversation_id=chat_id or credential.conversation_id,
+        task_id=run_id or credential.task_id,
+        root_task_id=credential.root_task_id,
+    )
+
+
 @router.get("/ai/manus/chat")
 async def chat_stream(
     message: str,
@@ -142,6 +305,10 @@ async def chat_stream(
                 elif ev["type"] == "agent":
                     agent_event = {"runId": request.run_id, "chatId": chatId, **ev["data"]}
                     yield f"event: agent\ndata: {json.dumps(agent_event, ensure_ascii=False)}\n\n"
+                # --- 阶段 7：写操作确认事件 ---
+                elif ev["type"] == "confirm":
+                    confirm_event = {"runId": request.run_id, "chatId": chatId, **ev["data"]}
+                    yield f"event: confirm\ndata: {json.dumps(confirm_event, ensure_ascii=False)}\n\n"
         except Exception as exc:  # pragma: no cover - 兜底
             logger.exception("chat stream failed run_id=%s", request.run_id)
             detail = json.dumps({"detail": str(exc)}, ensure_ascii=False)

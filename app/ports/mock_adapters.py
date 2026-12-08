@@ -149,6 +149,8 @@ class MockCustomerAdapter(CustomerPort):
 
     def __init__(self, data: dict[str, Any] | None = None) -> None:
         self._data = data if data is not None else load_fixtures()
+        # 写操作的变更记录（测试用）：[(action, customer_id, fields)]
+        self._mutations: list[dict[str, Any]] = []
 
     def get_customer(self, customer_id: str) -> PortResult:
         for row in self._data.get("customers", []):
@@ -196,6 +198,47 @@ class MockCustomerAdapter(CustomerPort):
             for r in rows[:max(1, limit)]
         ]
         return ok(items, as_of=_fixture_now())
+
+    def update_contact(self, customer_id: str, phone: str = "", email: str = "") -> PortResult:
+        """更新联系方式（阶段 7 写操作）。
+
+        **至少要给一个字段** —— 两个都空的"更新"是无效操作，
+        直接拒绝（不然会写一条什么都没改的审计，看着像成功）。
+
+        返回**掩码后**的值 —— 写完之后也不把明文回传给模型。
+        """
+        phone = (phone or "").strip()
+        email = (email or "").strip()
+        if not phone and not email:
+            return invalid("请至少提供手机号或邮箱中的一项", as_of=_fixture_now())
+
+        row = None
+        for candidate in self._data.get("customers", []):
+            if candidate.get("customer_id") == customer_id:
+                row = candidate
+                break
+        if row is None:
+            return not_found(f"未找到客户档案：{customer_id}", as_of=_fixture_now())
+
+        updated: dict[str, str] = {}
+        if phone:
+            updated["phone"] = mask_phone(phone)
+        if email:
+            updated["email"] = mask_email(email)
+
+        self._mutations.append({
+            "action": "update_contact",
+            "customer_id": customer_id,
+            "fields": sorted(updated.keys()),
+        })
+        return ok({
+            "customer_id": customer_id,
+            "action": "update_contact",
+            "updated_fields": sorted(updated.keys()),
+            "phone": updated.get("phone"),
+            "email": updated.get("email"),
+            "updated_at": _fixture_now(),
+        }, as_of=_fixture_now())
 
 
 class MockProductAdapter(ProductPort):
@@ -349,6 +392,113 @@ class MockOrderAdapter(OrderPort):
                 )
                 return ok(status.to_dict(), as_of=_fixture_now())
         return not_found("未找到该订单", as_of=_fixture_now())
+
+    # -- 写操作（阶段 7） ----------------------------------------------------
+    #
+    # 三个写操作都遵守同一条规则：
+    #   1. **归属校验与只读查询完全一致** —— 不属于该客户一律按"不存在"处理；
+    #   2. **写之前再查一次当前状态** —— 确认凭据申请后订单状态可能变了
+    #      （比如订单已经发货了，这时就不该再取消）；
+    #   3. 返回**掩码后**的地址（地址是敏感信息）。
+    #
+    # 写操作**不改 fixtures**（fixtures 是只读的测试数据），
+    # 状态变更记在 `_mutations` 里，供测试断言。
+
+    def __init__(self, data: dict[str, Any] | None = None) -> None:
+        self._data = data if data is not None else load_fixtures()
+        # 写操作的变更记录（测试用）：[(action, order_id, customer_id, params)]
+        self._mutations: list[dict[str, Any]] = []
+
+    def _require_cancellable(
+        self, order_id: str, customer_id: str
+    ) -> tuple[dict[str, Any] | None, PortResult | None]:
+        """校验订单存在、属于该客户、且当前可取消。"""
+        row = self._find(order_id, customer_id)
+        if row is None:
+            return None, not_found("未找到该订单", as_of=_fixture_now())
+
+        status_row = None
+        for candidate in self._data.get("order_status", []):
+            if candidate.get("order_id") == order_id:
+                status_row = candidate
+                break
+        if status_row is None:
+            return None, not_found("未找到该订单", as_of=_fixture_now())
+        if not status_row.get("can_cancel", False):
+            return None, invalid(
+                "该订单当前状态不支持此操作", as_of=_fixture_now(),
+            )
+        return row, None
+
+    def cancel_order(self, order_id: str, customer_id: str, reason: str = "") -> PortResult:
+        row, error = self._require_cancellable(order_id, customer_id)
+        if error is not None:
+            return error
+
+        self._mutations.append({
+            "action": "cancel_order",
+            "order_id": order_id,
+            "customer_id": customer_id,
+            "reason": reason,
+        })
+        return ok({
+            "order_id": order_id,
+            "action": "cancel_order",
+            "status": "CANCELLED",
+            "reason": reason,
+            "cancelled_at": _fixture_now(),
+        }, as_of=_fixture_now())
+
+    def request_refund(self, order_id: str, customer_id: str, reason: str = "") -> PortResult:
+        row = self._find(order_id, customer_id)
+        if row is None:
+            return not_found("未找到该订单", as_of=_fixture_now())
+
+        status_row = None
+        for candidate in self._data.get("order_status", []):
+            if candidate.get("order_id") == order_id:
+                status_row = candidate
+                break
+        if status_row is None:
+            return not_found("未找到该订单", as_of=_fixture_now())
+        if not status_row.get("can_refund", False):
+            return invalid("该订单当前状态不支持退款", as_of=_fixture_now())
+
+        self._mutations.append({
+            "action": "request_refund",
+            "order_id": order_id,
+            "customer_id": customer_id,
+            "reason": reason,
+        })
+        return ok({
+            "order_id": order_id,
+            "action": "request_refund",
+            "status": "REFUND_PENDING",
+            "reason": reason,
+            "amount": float(row.get("total_amount", 0)),
+            "requested_at": _fixture_now(),
+        }, as_of=_fixture_now())
+
+    def change_address(self, order_id: str, customer_id: str, address: str) -> PortResult:
+        row = self._find(order_id, customer_id)
+        if row is None:
+            return not_found("未找到该订单", as_of=_fixture_now())
+        if not (address or "").strip():
+            return invalid("新收货地址不能为空", as_of=_fixture_now())
+
+        self._mutations.append({
+            "action": "change_address",
+            "order_id": order_id,
+            "customer_id": customer_id,
+            "address": address,
+        })
+        return ok({
+            "order_id": order_id,
+            "action": "change_address",
+            # 地址是敏感信息 —— 返回掩码版，不把明文回传给模型
+            "address": mask_address(address),
+            "changed_at": _fixture_now(),
+        }, as_of=_fixture_now())
 
 
 class MockLogisticsAdapter(LogisticsPort):

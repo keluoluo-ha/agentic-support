@@ -48,7 +48,7 @@ import logging
 import time
 from typing import Any, AsyncIterator
 
-from app.agent.context import execution_context
+from app.agent.context import execution_context, event_emitter
 from app.agent.harness import AgentHarness, HarnessLimits
 from app.agent.trace import StepKind, StepStatus, summarize_text
 from app.agents.result import (
@@ -676,82 +676,93 @@ class SupervisorAgent:
                 events.append(queue.get_nowait())
             return events
 
-        # ① 路由
-        decision = self.route(user_input)
-        await _push({
-            "type": "plan",
-            "data": {
-                "mode": decision.mode,
-                "channel": decision.channel,
-                "reason": decision.reason,
-                "steps": [s.to_dict() for s in decision.steps],
-                "needClarify": decision.need_clarify,
-                "clarifyQuestion": decision.clarify_question,
-            },
-        })
-        for event in _drain():
-            yield event
+        # 阶段 7：子 Agent 的 confirm 事件要能冒泡到 SSE。
+        #
+        # 链路：写工具 -> 子 Agent 的 pending_events -> AgentAsTool 转发 ->
+        #       本层的 ContextVar 回调 -> 队列 -> SSE。
+        #
+        # 必须在 execute_plan **之前**装上 —— 子 Agent 是 execute_plan 里跑的。
+        def _child_event_emitter(event_type: str, payload: dict[str, Any]) -> None:
+            """子 Agent 冒泡上来的事件（同步回调 -> 塞进队列）。"""
+            queue.put_nowait({"type": event_type, "data": payload})
 
-        # ② 空计划 -> 直接回复
-        if decision.is_empty:
-            if decision.need_clarify:
-                text = decision.clarify_question or "请补充一下具体需求。"
+        with event_emitter(_child_event_emitter):
+            # ① 路由
+            decision = self.route(user_input)
+            await _push({
+                "type": "plan",
+                "data": {
+                    "mode": decision.mode,
+                    "channel": decision.channel,
+                    "reason": decision.reason,
+                    "steps": [s.to_dict() for s in decision.steps],
+                    "needClarify": decision.need_clarify,
+                    "clarifyQuestion": decision.clarify_question,
+                },
+            })
+            for event in _drain():
+                yield event
+
+            # ② 空计划 -> 直接回复
+            if decision.is_empty:
+                if decision.need_clarify:
+                    text = decision.clarify_question or "请补充一下具体需求。"
+                    yield {"type": "text", "content": text}
+                    yield {"type": "done", "status": "FINISHED"}
+                    return
+                text = decision.direct_answer or ""
+                if not text:
+                    # 连兜底回复都没有 -> 走通用客服 Agent
+                    results = await self.execute_plan(
+                        self._route_by_rules(user_input, self._agent_catalog()),
+                        on_event=_push,
+                    )
+                    for event in _drain():
+                        yield event
+                    text = self.synthesize(user_input, results)
                 yield {"type": "text", "content": text}
                 yield {"type": "done", "status": "FINISHED"}
                 return
-            text = decision.direct_answer or ""
-            if not text:
-                # 连兜底回复都没有 -> 走通用客服 Agent
-                results = await self.execute_plan(
-                    self._route_by_rules(user_input, self._agent_catalog()),
-                    on_event=_push,
-                )
-                for event in _drain():
-                    yield event
-                text = self.synthesize(user_input, results)
-            yield {"type": "text", "content": text}
+
+            # ③ 执行计划
+            results = await self.execute_plan(decision, on_event=_push)
+            for event in _drain():
+                yield event
+
+            # ④ 计划里有步骤失败 -> 尝试修订一次计划（重跑未完成的步骤）
+            if self.plan.any_failed() and self.can_revise():
+                revised = self._revise_plan(user_input, results)
+                if revised is not None:
+                    await _push({
+                        "type": "plan",
+                        "data": {
+                            "mode": revised.mode,
+                            "channel": "revision",
+                            "reason": revised.reason,
+                            "steps": [s.to_dict() for s in revised.steps],
+                            "revisionCount": self.revision_count,
+                        },
+                    })
+                    for event in _drain():
+                        yield event
+                    results = await self.execute_plan(revised, on_event=_push)
+                    for event in _drain():
+                        yield event
+            elif self.plan.any_failed() and not self.can_revise():
+                # 修订次数已用尽 -> 明确转人工
+                logger.warning("plan revision limit reached, handoff to human")
+                results.append(self._revision_limit_result())
+
+            # ⑤ 整合
+            answer = self.synthesize(user_input, results)
+            self.execution.elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+            self.execution.answer = answer
+            self.execution.status = (
+                "SUCCESS" if all(r.success for r in results) else "PARTIAL"
+            )
+
+            yield {"type": "text", "content": answer}
             yield {"type": "done", "status": "FINISHED"}
-            return
-
-        # ③ 执行计划
-        results = await self.execute_plan(decision, on_event=_push)
-        for event in _drain():
-            yield event
-
-        # ④ 计划里有步骤失败 -> 尝试修订一次计划（重跑未完成的步骤）
-        if self.plan.any_failed() and self.can_revise():
-            revised = self._revise_plan(user_input, results)
-            if revised is not None:
-                await _push({
-                    "type": "plan",
-                    "data": {
-                        "mode": revised.mode,
-                        "channel": "revision",
-                        "reason": revised.reason,
-                        "steps": [s.to_dict() for s in revised.steps],
-                        "revisionCount": self.revision_count,
-                    },
-                })
-                for event in _drain():
-                    yield event
-                results = await self.execute_plan(revised, on_event=_push)
-                for event in _drain():
-                    yield event
-        elif self.plan.any_failed() and not self.can_revise():
-            # 修订次数已用尽 -> 明确转人工
-            logger.warning("plan revision limit reached, handoff to human")
-            results.append(self._revision_limit_result())
-
-        # ⑤ 整合
-        answer = self.synthesize(user_input, results)
-        self.execution.elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
-        self.execution.answer = answer
-        self.execution.status = (
-            "SUCCESS" if all(r.success for r in results) else "PARTIAL"
-        )
-
-        yield {"type": "text", "content": answer}
-        yield {"type": "done", "status": "FINISHED"}
 
 
 class _SupervisorExecution:

@@ -37,7 +37,7 @@ from __future__ import annotations
 import contextlib
 import uuid
 from contextvars import ContextVar, Token
-from typing import Iterator
+from typing import Any, Callable, Iterator
 
 # ---------------------------------------------------------------------------
 # ContextVar 定义
@@ -52,6 +52,16 @@ _current_conversation_id: ContextVar[str | None] = ContextVar(
 )
 _current_root_task_id: ContextVar[str | None] = ContextVar("agent_root_task_id", default=None)
 _current_agent_name: ContextVar[str | None] = ContextVar("agent_name", default=None)
+
+# --- 阶段 7：事件通道 -------------------------------------------------------
+# 工具（比如需要确认的写操作）需要把事件抛给上层（最终变成 SSE）。
+# 工具拿不到 runner 的引用，但能通过 ContextVar 拿到一个回调。
+#
+# 为什么用 ContextVar 而不是参数传递：写操作工具是**通用工具**，
+# 不该为了传一个回调而改所有调用方的签名。
+_current_event_emitter: ContextVar[Callable[[str, dict[str, Any]], None] | None] = (
+    ContextVar("agent_event_emitter", default=None)
+)
 
 
 # ---------------------------------------------------------------------------
@@ -80,6 +90,51 @@ def current_root_task_id() -> str | None:
 def current_agent_name() -> str | None:
     """当前 Agent 名称。"""
     return _current_agent_name.get()
+
+
+# ---------------------------------------------------------------------------
+# 事件通道（阶段 7）
+# ---------------------------------------------------------------------------
+
+
+def set_event_emitter(
+    emitter: Callable[[str, dict[str, Any]], None] | None,
+) -> Token:
+    """设置事件回调（工具用它把事件抛给上层）。"""
+    return _current_event_emitter.set(emitter)
+
+
+def emit_context_event(event_type: str, payload: dict[str, Any]) -> bool:
+    """抛一个上下文事件。
+
+    返回是否成功抛出。没有设置回调时返回 False ——
+    调用方不该因此失败（事件是辅助信息，不是主链路）。
+    """
+    emitter = _current_event_emitter.get()
+    if emitter is None:
+        return False
+    try:
+        emitter(event_type, payload)
+        return True
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "emit context event failed type=%s", event_type
+        )
+        return False
+
+
+@contextlib.contextmanager
+def event_emitter(
+    emitter: Callable[[str, dict[str, Any]], None] | None,
+) -> Iterator[None]:
+    """在代码块内设置事件回调，退出时还原。"""
+    token = _current_event_emitter.set(emitter)
+    try:
+        yield
+    finally:
+        _current_event_emitter.reset(token)
 
 
 # ---------------------------------------------------------------------------

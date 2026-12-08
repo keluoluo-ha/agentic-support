@@ -372,6 +372,23 @@ class OrderPort(Protocol):
         """查订单状态。"""
         ...
 
+    # --- 写操作（阶段 7） ---------------------------------------------------
+    # **归属校验与只读查询完全一致**：`customer_id` 不匹配一律按"不存在"处理。
+    # 写操作比只读更不能泄露存在性 —— "该订单不属于你"本身就告诉了攻击者
+    # 这个订单号是真实的。
+
+    def cancel_order(self, order_id: str, customer_id: str, reason: str = "") -> PortResult:
+        """取消订单。"""
+        ...
+
+    def request_refund(self, order_id: str, customer_id: str, reason: str = "") -> PortResult:
+        """申请退款。"""
+        ...
+
+    def change_address(self, order_id: str, customer_id: str, address: str) -> PortResult:
+        """修改收货地址。"""
+        ...
+
 
 @runtime_checkable
 class LogisticsPort(Protocol):
@@ -383,6 +400,31 @@ class LogisticsPort(Protocol):
 
     def list_exceptions(self, customer_id: str, limit: int = 10) -> PortResult:
         """查物流异常列表。"""
+        ...
+
+
+@runtime_checkable
+class CustomerPort(Protocol):
+    """客户与会员。"""
+
+    def get_customer(self, customer_id: str) -> PortResult:
+        """查客户档案（脱敏）。"""
+        ...
+
+    def get_membership(self, customer_id: str) -> PortResult:
+        """查会员信息。"""
+        ...
+
+    def list_service_history(self, customer_id: str, limit: int = 10) -> PortResult:
+        """查历史服务记录。"""
+        ...
+
+    # --- 写操作（阶段 7） ---------------------------------------------------
+    def update_contact(self, customer_id: str, phone: str = "", email: str = "") -> PortResult:
+        """更新联系方式（手机号 / 邮箱）。
+
+        **返回掩码后的值** —— 写完之后也不能把明文回传给模型。
+        """
         ...
 
 

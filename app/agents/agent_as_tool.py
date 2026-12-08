@@ -200,6 +200,10 @@ class AgentAsTool(BaseTool):
             ):
                 harness_result = await harness.run(task)
             result = self._to_agent_result(harness_result, child, child_task_id)
+            # 阶段 7：把子 Agent 抛出的 confirm 事件**转发给父级**。
+            # 不转发的话，Multi 模式下用户永远收不到"请确认这次写操作"的提示 ——
+            # 子 Agent 自己截获了事件，但 SSE 是父级在输出。
+            self._relay_child_events(child)
         except asyncio.CancelledError:
             # 父级被取消 —— 子级必须一起停，否则父级返回后子级还在跑
             child.cancel()
@@ -221,6 +225,26 @@ class AgentAsTool(BaseTool):
         return result
 
     # -- 子 Harness 限制 ----------------------------------------------------
+    def _relay_child_events(self, child: Any) -> None:
+        """把子 Agent 抛出的事件转发到当前作用域的事件通道（阶段 7）。
+
+        子 Agent 的 `pending_events` 里有 confirm 事件时，
+        父级（Supervisor / 上层 Agent）需要把它再抛一次 ——
+        否则事件停在子 Agent 里，永远到不了 SSE。
+        """
+        from app.agent.context import emit_context_event
+
+        pending = getattr(child, "pending_events", None) or []
+        for event in pending:
+            event_type = event.get("type")
+            payload = event.get("data")
+            if not event_type or not isinstance(payload, dict):
+                continue
+            payload = {**payload, "agent": self.spec.name}
+            emit_context_event(event_type, payload)
+        if pending:
+            child.pending_events = []
+
     def _child_limits(self) -> HarnessLimits:
         """构造子 Harness 的执行上限。
 

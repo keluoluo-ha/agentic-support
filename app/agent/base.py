@@ -18,6 +18,7 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any
 
+from app.agent.context import event_emitter
 from app.agent.exceptions import AgentError, ErrorCategory, ErrorCode, classify_exception, friendly_user_message
 from app.agent.state import AgentExecutionState, ExecutionStatus, ToolCallRecord
 from app.agent.trace import AgentTrace, StepKind, StepStatus, summarize_text
@@ -52,6 +53,21 @@ class BaseAgent(ABC):
         self._cancelled = False
         # 本轮注入的记忆上下文（画像 + 长期记忆）
         self.memory_context: str = ""
+        # 阶段 7：本轮工具抛出的事件（confirm 等）。
+        # 工具拿不到外层生成器，只能通过 ContextVar 把事件抛到这里，
+        # 由主循环统一 yield 出去（变成 SSE 事件）。
+        self.pending_events: list[dict[str, Any]] = []
+
+    # -- 事件收集（阶段 7） --------------------------------------------------
+    def _emit_event(self, event_type: str, payload: dict[str, Any]) -> None:
+        """事件回调（装进 ContextVar 给工具用）。"""
+        self.pending_events.append({"type": event_type, "data": payload})
+
+    def _drain_events(self) -> list[dict[str, Any]]:
+        """取走本轮积压的事件。"""
+        events = self.pending_events
+        self.pending_events = []
+        return events
 
     # -- 上下文 -------------------------------------------------------------
     def bind_context(
@@ -147,6 +163,8 @@ class BaseAgent(ABC):
         self.state = AgentState.RUNNING
         self.execution.mark_running()
         self.trace.start()
+        # 清掉上一轮残留的事件（上一轮若异常退出，事件可能没被取走）
+        self.pending_events = []
         if user_prompt:
             self.execution.current_input = user_prompt
             self.update_memory("user", user_prompt)
@@ -158,28 +176,29 @@ class BaseAgent(ABC):
                 self.guard_note = guard_note
 
         try:
-            while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
-                self._check_cancelled()
-                self._check_deadline()
-                self.current_steps += 1
-                self.execution.current_step = self.current_steps
-                step_result = await self.step()
+            with event_emitter(self._emit_event):
+                while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
+                    self._check_cancelled()
+                    self._check_deadline()
+                    self.current_steps += 1
+                    self.execution.current_step = self.current_steps
+                    step_result = await self.step()
 
-                if self.state == AgentState.WAITING_FOR_HUMAN:
-                    self.execution.mark_waiting_for_human()
-                    self.trace.finish("WAITING_FOR_HUMAN")
-                    return step_result
+                    if self.state == AgentState.WAITING_FOR_HUMAN:
+                        self.execution.mark_waiting_for_human()
+                        self.trace.finish("WAITING_FOR_HUMAN")
+                        return step_result
 
-                if self.state == AgentState.FINISHED:
-                    self.execution.mark_finished(step_result)
-                    self.trace.finish("SUCCESS")
-                    self.trace.final_answer = step_result
-                    return step_result
+                    if self.state == AgentState.FINISHED:
+                        self.execution.mark_finished(step_result)
+                        self.trace.finish("SUCCESS")
+                        self.trace.final_answer = step_result
+                        return step_result
 
-            message = "已达到最大步数，对话结束"
-            self.execution.mark_failed(str(ErrorCode.AGENT_MAX_STEPS), message)
-            self.trace.finish("FAILED", error_code=str(ErrorCode.AGENT_MAX_STEPS), error_message=message)
-            return message
+                message = "已达到最大步数，对话结束"
+                self.execution.mark_failed(str(ErrorCode.AGENT_MAX_STEPS), message)
+                self.trace.finish("FAILED", error_code=str(ErrorCode.AGENT_MAX_STEPS), error_message=message)
+                return message
         except AgentError as exc:
             self.state = AgentState.ERROR
             if exc.category == ErrorCategory.CANCELLED:
@@ -224,6 +243,8 @@ class BaseAgent(ABC):
         self.state = AgentState.RUNNING
         self.execution.mark_running()
         self.trace.start()
+        # 清掉上一轮残留的事件（上一轮若异常退出，事件可能没被取走）
+        self.pending_events = []
         self.bind_context(conversation_id=chat_id)
         if run_id:
             self.execution.task_id = run_id
@@ -242,47 +263,58 @@ class BaseAgent(ABC):
                 self.guard_note = guard_note
 
         try:
-            while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
-                self._check_cancelled()
-                self._check_deadline()
-                self.current_steps += 1
-                self.execution.current_step = self.current_steps
-                self.tool_calls_buffer = []  # 每步重置
+            # --- 阶段 7：事件通道 -------------------------------------------
+            # 工具（需要确认的写操作）通过 ContextVar 把 confirm 事件抛到这里，
+            # 由主循环 yield 出去变成 SSE 的 confirm 事件。
+            #
+            # 为什么用"收集 + 主循环统一 yield"而不是"工具直接 yield"：
+            # 工具是在 `act()` 里被 await 的，它拿不到外层生成器。
+            # 用列表收集后由主循环吐出，是唯一不侵入工具接口的做法。
+            with event_emitter(self._emit_event):
+                while self.current_steps < self.max_steps and self.state != AgentState.FINISHED:
+                    self._check_cancelled()
+                    self._check_deadline()
+                    self.current_steps += 1
+                    self.execution.current_step = self.current_steps
+                    self.tool_calls_buffer = []  # 每步重置
 
-                # think_stream 把文本 token 逐个 yield，这里直接转发成事件
-                async for token in self.think_stream():
-                    yield {"type": "text", "content": token}
+                    # think_stream 把文本 token 逐个 yield，这里直接转发成事件
+                    async for token in self.think_stream():
+                        yield {"type": "text", "content": token}
 
-                if self.tool_calls_buffer:  # 这步是要调工具
-                    action_result = await self.act()
-                    if self.state == AgentState.WAITING_FOR_HUMAN:
-                        payload = json.loads(action_result.split("__ASK_HUMAN__:", 1)[1].strip())
-                        if run_id and hasattr(self, "save_run_state"):
-                            self.save_run_state(run_id, chat_id)
-                        self.execution.mark_waiting_for_human()
-                        self.trace.finish("WAITING_FOR_HUMAN")
-                        yield {"type": "ask_human", "data": {
-                            "question": payload.get("question"),
-                            "options": payload.get("options", []),
-                            "status": "WAITING",
-                        }}
-                        yield {"type": "done"}
-                        return
-                    if self.state == AgentState.FINISHED:
-                        self.execution.mark_finished(action_result or "")
+                    if self.tool_calls_buffer:  # 这步是要调工具
+                        action_result = await self.act()
+                        # 工具抛出的事件（confirm 等）在这一步之后统一吐出
+                        for event in self._drain_events():
+                            yield event
+                        if self.state == AgentState.WAITING_FOR_HUMAN:
+                            payload = json.loads(action_result.split("__ASK_HUMAN__:", 1)[1].strip())
+                            if run_id and hasattr(self, "save_run_state"):
+                                self.save_run_state(run_id, chat_id)
+                            self.execution.mark_waiting_for_human()
+                            self.trace.finish("WAITING_FOR_HUMAN")
+                            yield {"type": "ask_human", "data": {
+                                "question": payload.get("question"),
+                                "options": payload.get("options", []),
+                                "status": "WAITING",
+                            }}
+                            yield {"type": "done"}
+                            return
+                        if self.state == AgentState.FINISHED:
+                            self.execution.mark_finished(action_result or "")
+                            self.trace.finish("SUCCESS")
+                            self.trace.final_answer = action_result
+                            yield {"type": "done"}
+                            return
+                        # 否则继续循环（工具结果已入 memory）
+                    else:  # 纯文本，token 已流完
+                        self.state = AgentState.FINISHED
+                        final = getattr(self, "last_step_answer", "") or ""
+                        self.execution.mark_finished(final)
                         self.trace.finish("SUCCESS")
-                        self.trace.final_answer = action_result
+                        self.trace.final_answer = final
                         yield {"type": "done"}
                         return
-                    # 否则继续循环（工具结果已入 memory）
-                else:  # 纯文本，token 已流完
-                    self.state = AgentState.FINISHED
-                    final = getattr(self, "last_step_answer", "") or ""
-                    self.execution.mark_finished(final)
-                    self.trace.finish("SUCCESS")
-                    self.trace.final_answer = final
-                    yield {"type": "done"}
-                    return
 
             message = "已达到最大步数，对话结束"
             self.execution.mark_failed(str(ErrorCode.AGENT_MAX_STEPS), message)

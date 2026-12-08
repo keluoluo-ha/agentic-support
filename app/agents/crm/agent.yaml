@@ -1,0 +1,75 @@
+# CRM Agent 规格（阶段 7）
+#
+# 用途：处理**客户档案维度**的读写请求 —— 会员权益、联系方式更新、
+# 历史服务记录、投诉跟进。
+#
+# 与 OrderFulfilmentAgent 的分工
+# ------------------------------
+# - CRMAgent      —— 客户这个"人"的事（档案、会员、联系方式、服务历史）
+# - OrderFulfilmentAgent —— 订单这个"单"的事（查询、取消、退款、改地址）
+#
+# 为什么不把联系方式更新放在 OrderFulfilmentAgent？
+# 因为它操作的对象是**客户档案**而不是订单。
+# 归属校验与审计的语义也不同（"改我的手机号" vs "改这单寄到哪"）。
+#
+# 写操作与确认
+# ------------
+# `customer_update_contact` 是写操作，工具本身在**没带确认凭据时不会执行**，
+# 而是返回凭据让用户确认（详见 app/tools/WriteOperationTools.py）。
+# 所以把它列进 tools 是安全的 —— 它不会绕过确认闸门。
+#
+# 风险等级：medium —— 会改用户自己的档案（不涉及其它用户，可控）
+
+name: CRMAgent
+description: 处理客户档案与会员相关问题（会员权益、积分、联系方式更新、历史服务记录、投诉跟进）
+version: 1.0.0
+
+tools:
+  - customer_get_profile
+  - customer_get_membership
+  - customer_list_service_history
+  - customer_update_contact
+  - get_current_datetime
+  - ask_human
+  - terminate
+
+prompt_ids:
+  system: customer_service.system
+  next_step: customer_service.next_step
+  rereading: customer_service.rereading
+
+limits:
+  max_steps: 8
+  max_tool_calls: 12
+  tool_timeout: 30
+  total_timeout: 60
+
+# 数据域：只能访问当前用户自己的客户档案
+data_scope: own
+# 风险等级：medium —— 含一个写操作（联系方式更新，需确认）
+risk: medium
+
+domains:
+  - customer
+  - membership
+
+keywords:
+  - 会员
+  - 积分
+  - 等级
+  - 权益
+  - 折扣
+  - 档案
+  - 资料
+  - 手机号
+  - 邮箱
+  - 联系方式
+  - 绑定
+  - 投诉
+  - 工单
+  - 历史服务
+
+intents:
+  - "(我的|当前).*(会员|等级|积分|权益)"
+  - "(修改|更换|更新).*(手机号|邮箱|联系方式)"
+  - "(之前|上次|历史).*(投诉|工单|服务)"
