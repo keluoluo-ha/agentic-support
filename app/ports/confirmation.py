@@ -163,12 +163,18 @@ class ConfirmationCredential:
 class ConfirmationService:
     """确认凭据的申请、确认与校验。
 
-    存储实现可替换（默认进程内；生产多副本要换 MySQL/Redis ——
-    那是阶段 10 的「取消句柄、续跑状态、检查点增加 MySQL 实现」的一部分）。
+    存储实现可替换（默认进程内；生产多副本用 `MySqlConfirmationStore` ——
+    阶段 10.3 落地，见 `app/agent/persistence.py`）。
     """
 
-    def __init__(self, ttl_seconds: int = CONFIRMATION_TTL_SECONDS) -> None:
+    def __init__(
+        self,
+        ttl_seconds: int = CONFIRMATION_TTL_SECONDS,
+        store: Any | None = None,
+    ) -> None:
         self.ttl_seconds = ttl_seconds
+        # 存储后端：`None` = 进程内字典（默认）；传 `MySqlConfirmationStore` 则落库。
+        self._store = store
         self._credentials: dict[str, ConfirmationCredential] = {}
 
     # -- 申请 ---------------------------------------------------------------
@@ -208,6 +214,8 @@ class ConfirmationService:
             expires_at=now + self.ttl_seconds,
         )
         self._credentials[credential.token] = credential
+        if self._store is not None:
+            self._store.save(credential)
         logger.info(
             "confirmation requested action=%s target=%s user=%s token=%s",
             action, target, user_id, credential.token[:8],
@@ -216,6 +224,16 @@ class ConfirmationService:
 
     # -- 查询 ---------------------------------------------------------------
     def get(self, token: str) -> ConfirmationCredential | None:
+        """取凭据。
+
+        存储后端是 MySQL 时，从库里读 —— 因为凭据可能是**另一个 worker**
+        申请的，本进程内存里没有。
+        """
+        if self._store is not None:
+            credential = self._store.get(token)
+            if credential is not None:
+                return credential
+            return None
         return self._credentials.get(token)
 
     def is_expired(self, token: str) -> bool:
@@ -249,6 +267,7 @@ class ConfirmationService:
 
         credential.status = ConfirmationStatus.CONFIRMED
         credential.confirmed_at = time.time()
+        self._persist_status(credential)
         logger.info(
             "confirmation granted action=%s target=%s token=%s",
             credential.action, credential.target, token[:8],
@@ -264,6 +283,7 @@ class ConfirmationService:
                 code=ConfirmationErrorCode.USER_MISMATCH,
             )
         credential.status = ConfirmationStatus.REJECTED
+        self._persist_status(credential)
         logger.info(
             "confirmation rejected action=%s target=%s token=%s",
             credential.action, credential.target, token[:8],
@@ -319,14 +339,45 @@ class ConfirmationService:
             )
             # 凭据直接作废 —— 不给它"改回原参数还能用"的机会
             credential.status = ConfirmationStatus.EXPIRED
+            self._persist_status(credential)
             raise ConfirmationError(
                 "操作参数与确认时不一致，原确认已失效",
                 code=ConfirmationErrorCode.PARAMS_MISMATCH,
             )
 
-        credential.status = ConfirmationStatus.CONSUMED
-        credential.consumed_at = time.time()
+        # 一次性消费
+        #
+        # 用**原子 UPDATE**（`WHERE status='CONFIRMED'`）而不是"先查后写"：
+        # 先查后写有竞态窗口 —— 两个 worker 可能同时查到 CONFIRMED，
+        # 然后都写入并执行同一个写操作（重复扣款 / 重复取消）。
+        # 带状态条件的 UPDATE 让数据库保证只有一个赢家。
+        if self._store is not None and hasattr(self._store, "consume_atomic"):
+            if not self._store.consume_atomic(token):
+                raise ConfirmationError(
+                    "确认凭据已被使用", code=ConfirmationErrorCode.ALREADY_CONSUMED,
+                )
+            credential.status = ConfirmationStatus.CONSUMED
+            credential.consumed_at = time.time()
+        else:
+            credential.status = ConfirmationStatus.CONSUMED
+            credential.consumed_at = time.time()
+            self._persist_status(credential)
         return credential
+
+    def _persist_status(self, credential: ConfirmationCredential) -> None:
+        """把凭据状态同步到存储后端（进程内实现则是空操作）。"""
+        if self._store is None:
+            return
+        try:
+            self._store.save(credential)
+        except Exception:
+            # 状态同步失败**不抛** —— 状态变更的主路径已经生效，
+            # 这里只是把状态补写回后端。
+            logger.warning(
+                "confirmation status persist failed token=%s",
+                credential.token[:8],
+                exc_info=True,
+            )
 
     # -- 内部 ---------------------------------------------------------------
     def _require_valid(
@@ -338,7 +389,7 @@ class ConfirmationService:
             True  —— 要求凭据已被确认（执行前校验用）；
             False —— 只校验存在/未过期/未用过（**确认动作本身**用）。
         """
-        credential = self._credentials.get(token)
+        credential = self.get(token)
         if credential is None:
             raise ConfirmationError("确认凭据不存在", code=ConfirmationErrorCode.NOT_FOUND)
 
@@ -398,10 +449,17 @@ _confirmation_service: ConfirmationService | None = None
 
 
 def get_confirmation_service() -> ConfirmationService:
-    """获取全局确认服务。"""
+    """获取全局确认服务；按 STORAGE_BACKEND 选择共享或内存存储。"""
     global _confirmation_service
     if _confirmation_service is None:
-        _confirmation_service = ConfirmationService()
+        from app.agent.persistence import storage_backend
+
+        if storage_backend() == "mysql":
+            from app.agent.persistence import MySqlConfirmationStore
+
+            _confirmation_service = ConfirmationService(store=MySqlConfirmationStore())
+        else:
+            _confirmation_service = ConfirmationService()
     return _confirmation_service
 
 
@@ -409,3 +467,21 @@ def set_confirmation_service(service: ConfirmationService | None) -> None:
     """替换全局确认服务（测试注入）。"""
     global _confirmation_service
     _confirmation_service = service
+
+
+def build_confirmation_service(kind: str = "memory") -> ConfirmationService:
+    """按名字构造确认服务（阶段 10.3）。
+
+    `kind`
+        - `memory` —— 进程内（默认，本地开发 / 测试）；
+        - `mysql` —— MySQL（多副本部署）。
+
+    与 `build_run_state_store` 一样是**显式选择**而非自动探测 ——
+    自动探测可能让生产环境静默退回进程内实现，
+    那时"确认凭据跨进程可用"这个假设就悄悄失效了。
+    """
+    if kind == "mysql":
+        from app.agent.persistence import MySqlConfirmationStore
+
+        return ConfirmationService(store=MySqlConfirmationStore())
+    return ConfirmationService()

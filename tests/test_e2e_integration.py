@@ -26,7 +26,11 @@ from app.agent.customer_service_agent import CustomerServiceAgent
 from app.agent.trace import StepKind
 from app.main import app
 from app.tools.registry import ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER
+from tests.conftest import auth_header, register_token
 from tests.fakes import FakeLLM
+
+# 阶段 10.1：接口要求 Bearer 凭证
+AUTH = auth_header(register_token("u_e2e"))
 
 
 # ---------------------------------------------------------------------------
@@ -111,6 +115,7 @@ def test_sse_full_chain_produces_text_and_done(monkeypatch):
     with client.stream(
         "GET", "/api/ai/manus/chat",
         params={"message": "我压力好大", "chatId": "s10-1"},
+        headers=AUTH,
     ) as resp:
         assert resp.status_code == 200
         body = "".join(chunk for chunk in resp.iter_text())
@@ -134,6 +139,7 @@ def test_sse_chain_persists_trace_with_skill_and_tokens(monkeypatch):
     with client.stream(
         "GET", "/api/ai/manus/chat",
         params={"message": "我最近很焦虑睡不着", "chatId": "s10-trace"},
+        headers=AUTH,
     ) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
 
@@ -164,7 +170,8 @@ def test_sse_role_restricts_tools(monkeypatch):
     client = TestClient(app)
     with client.stream(
         "GET", "/api/ai/manus/chat",
-        params={"message": "你好", "role": ROLE_ADMIN},
+        params={"message": "你好"},
+        headers=AUTH,
     ) as resp:
         "".join(chunk for chunk in resp.iter_text())
 
@@ -310,15 +317,18 @@ def test_trace_endpoints_work_after_sse(monkeypatch):
     with client.stream(
         "GET", "/api/ai/manus/chat",
         params={"message": "你好", "chatId": "s10-obs"},
+        headers=AUTH,
     ) as resp:
         "".join(chunk for chunk in resp.iter_text())
 
-    resp = client.get("/api/ai/manus/traces", params={"limit": 10})
+    resp = client.get("/api/ai/manus/traces", params={"limit": 10}, headers=AUTH)
     assert resp.status_code == 200
     traces = resp.json()
     assert isinstance(traces, list)
 
-    detail = client.get(f"/api/ai/manus/traces/{traces[0]['taskId']}")
+    detail = client.get(
+        f"/api/ai/manus/traces/{traces[0]['taskId']}", headers=AUTH
+    )
     assert detail.status_code == 200
     data = detail.json()
     assert "steps" in data
@@ -333,10 +343,11 @@ def test_task_list_endpoint(monkeypatch):
     with client.stream(
         "GET", "/api/ai/manus/chat",
         params={"message": "你好", "chatId": "s10-task"},
+        headers=AUTH,
     ) as resp:
         "".join(chunk for chunk in resp.iter_text())
 
-    resp = client.get("/api/ai/manus/tasks", params={"limit": 5})
+    resp = client.get("/api/ai/manus/tasks", params={"limit": 5}, headers=AUTH)
     assert resp.status_code == 200
     assert isinstance(resp.json(), list)
 

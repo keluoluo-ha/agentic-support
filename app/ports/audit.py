@@ -130,6 +130,57 @@ class MemoryAuditAdapter:
         return list(self.events)
 
 
+def create_audit_tables() -> None:
+    """幂等建表 + 补列（阶段 10）。"""
+    from app.db.session import engine
+
+    BusinessAuditLog.__table__.create(bind=engine, checkfirst=True)
+    _ensure_confirmation_token_column()
+
+
+def _ensure_confirmation_token_column() -> None:
+    """给已有的 `business_audit_log` 表补 `confirmation_token` 列。
+
+    为什么需要
+    ----------
+    阶段 7 加了这一列（`scripts/migration_s7_write_confirmation.sql`），
+    但 `create_all` **只建新表、不给已存在的表加列**。
+    没跑过迁移脚本的库，写审计就会因"未知列"失败 ——
+    而审计失败会连带影响写操作的正常执行。
+
+    用 `information_schema` 判断列是否存在，保证幂等。
+    """
+    from sqlalchemy import text
+
+    try:
+        with SessionLocal() as db:
+            exists = db.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'business_audit_log' "
+                    "AND COLUMN_NAME = 'confirmation_token'"
+                )
+            ).scalar()
+            if exists:
+                return
+            db.execute(
+                text(
+                    "ALTER TABLE business_audit_log "
+                    "ADD COLUMN confirmation_token VARCHAR(64) NULL "
+                    "COMMENT '确认凭据ID（写操作必填）'"
+                )
+            )
+            db.execute(
+                text(
+                    "CREATE INDEX idx_biz_audit_token ON business_audit_log (confirmation_token)"
+                )
+            )
+            db.commit()
+            logger.info("business_audit_log.confirmation_token column added")
+    except Exception:  # pragma: no cover - 迁移失败不应阻断服务启动
+        logger.exception("add business_audit_log.confirmation_token column failed")
+
+
 # ---------------------------------------------------------------------------
 # 全局审计入口
 # ---------------------------------------------------------------------------

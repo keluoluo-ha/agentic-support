@@ -3,8 +3,10 @@
 2026-12 客服化改造：角色 visitor/member/developer -> customer/agent/admin，
 terminal 工具彻底移除。
 
-2026-12 阶段 2 安全修复：**HTTP 请求参数 `role` 不再被信任**。
-鉴权接入前，所有外部请求一律按最低权限（customer）执行。
+2026-12 阶段 10.1 鉴权接入：**角色来自 `Authorization` 头**，不再来自请求参数。
+- 请求参数 `?role=agent` 彻底不再被接受（也不再生效）；
+- token 里是什么角色，就是什么角色；
+- 非法角色降级为 customer（绝不放大权限）。
 """
 from __future__ import annotations
 
@@ -15,9 +17,14 @@ from app.agent.customer_service_agent import CustomerServiceAgent
 from app.controller.manus_controller import normalize_role
 from app.main import app
 from app.tools.registry import ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER
+from tests.conftest import TEST_TOKEN_ADMIN, TEST_TOKEN_AGENT, TEST_TOKEN_CUSTOMER
 from tests.fakes import FakeLLM
 
 CAPTURED: dict[str, object] = {}
+
+
+def _auth(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
 
 
 class ScriptedCustomerServiceAgent(CustomerServiceAgent):
@@ -57,9 +64,11 @@ def test_normalize_role():
     assert normalize_role("admin ") == ROLE_ADMIN
 
 
-def test_chat_default_role_is_customer(client):
+def test_chat_customer_token_gets_customer_role(client):
+    """customer token -> customer 角色（最低权限）。"""
     with client.stream("GET", "/api/ai/manus/chat",
-                       params={"message": "你好", "chatId": "c1"}) as resp:
+                       params={"message": "你好", "chatId": "c1"},
+                       headers=_auth(TEST_TOKEN_CUSTOMER)) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
     assert "event: done" in body
     assert CAPTURED["role"] == ROLE_CUSTOMER
@@ -67,38 +76,94 @@ def test_chat_default_role_is_customer(client):
     assert "web_search" in CAPTURED["visible"]
 
 
-def test_chat_role_parameter_is_ignored(client):
-    """阶段 2 安全修复：请求参数里的 role=agent 拿不到写工具。
+def test_chat_role_query_parameter_is_ignored(client):
+    """阶段 10.1：请求参数里的 role 不再生效。
 
-    改造前客户端可以自行声明角色（?role=agent 直接拿到 file_operation），
-    这等于没有权限控制。鉴权接入前一律按最低权限执行。
+    客户 token + `?role=agent` -> 仍然是 customer。
+    角色只认 token。
     """
     with client.stream("GET", "/api/ai/manus/chat",
-                       params={"message": "你好", "chatId": "c2", "role": "agent"}) as resp:
+                       params={"message": "你好", "chatId": "c2", "role": "agent"},
+                       headers=_auth(TEST_TOKEN_CUSTOMER)) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
     assert "event: done" in body
-    # 角色被强制降为 customer，写工具不可见
     assert CAPTURED["role"] == ROLE_CUSTOMER
     assert "file_operation" not in CAPTURED["visible"]
 
 
 def test_chat_never_exposes_terminal(client):
-    """terminal 工具已移除：即使传 admin 也拿不到。"""
+    """terminal 工具已移除：任何角色都拿不到。"""
     with client.stream("GET", "/api/ai/manus/chat",
-                       params={"message": "你好", "chatId": "c3", "role": "admin"}) as resp:
+                       params={"message": "你好", "chatId": "c3"},
+                       headers=_auth(TEST_TOKEN_ADMIN)) as resp:
         body = "".join(chunk for chunk in resp.iter_text())
     assert "event: done" in body
     assert "terminal" not in CAPTURED["visible"]
-    # 且 admin 角色本身也被忽略
-    assert CAPTURED["role"] == ROLE_CUSTOMER
 
 
 def test_chat_invalid_role_falls_back_to_customer(client):
-    with client.stream("GET", "/api/ai/manus/chat",
-                       params={"message": "你好", "chatId": "c4", "role": "superuser"}) as resp:
-        body = "".join(chunk for chunk in resp.iter_text())
-    assert "event: done" in body
-    assert CAPTURED["role"] == ROLE_CUSTOMER
+    """非法角色降级为 customer（绝不放大权限）。"""
+    from app.auth import _normalize_role
+
+    assert _normalize_role("superuser") == ROLE_CUSTOMER
+    assert _normalize_role("") == ROLE_CUSTOMER
+    assert _normalize_role(None) == ROLE_CUSTOMER
+    # 合法角色保持不变
+    assert _normalize_role("admin") == ROLE_ADMIN
+    assert _normalize_role("AGENT") == ROLE_AGENT
+
+
+def test_chat_without_token_returns_401(client):
+    """阶段 10.1 验收：无有效凭证的请求返回 401。"""
+    resp = client.get("/api/ai/manus/chat", params={"message": "你好"})
+    assert resp.status_code == 401
+
+
+def test_chat_with_invalid_token_returns_401(client):
+    resp = client.get(
+        "/api/ai/manus/chat",
+        params={"message": "你好"},
+        headers={"Authorization": "Bearer totally-invalid"},
+    )
+    assert resp.status_code == 401
+
+
+def test_chat_with_non_bearer_scheme_returns_401(client):
+    """只认 Bearer —— 认得越多，攻击面越大。"""
+    resp = client.get(
+        "/api/ai/manus/chat",
+        params={"message": "你好"},
+        headers={"Authorization": "Basic dXNlcjpwYXNz"},
+    )
+    assert resp.status_code == 401
+
+
+def test_agent_token_grants_agent_tools(client):
+    """阶段 10.1：agent token 拿到 agent 角色（含写工具）。
+
+    这是与阶段 2 的关键差异 ——
+    以前 role 只能走进程内调用拿，现在可以直接从 token 拿到。
+    """
+    from app.agent.runner import get_agent_runner
+
+    runner = get_agent_runner()
+    # 换成按 role 构造的工厂，验证角色确实被传递
+    original = runner._agent_factory
+
+    def factory():
+        return ScriptedCustomerServiceAgent(ROLE_AGENT)
+
+    try:
+        runner._agent_factory = factory
+        with client.stream("GET", "/api/ai/manus/chat",
+                           params={"message": "你好", "chatId": "c-agent"},
+                           headers=_auth(TEST_TOKEN_AGENT)) as resp:
+            body = "".join(chunk for chunk in resp.iter_text())
+        assert "event: done" in body
+        assert CAPTURED["role"] == ROLE_AGENT
+        assert "file_operation" in CAPTURED["visible"]
+    finally:
+        runner._agent_factory = original
 
 
 def test_runner_can_grant_higher_role_internally(monkeypatch):

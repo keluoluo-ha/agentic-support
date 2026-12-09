@@ -26,7 +26,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
-from app.agent.checkpoint import Checkpoint, args_fingerprint, checkpoint_store
+from app.agent.checkpoint import Checkpoint, args_fingerprint
+from app.agent.persistence import get_checkpoint_store
 from app.agent.exceptions import (
     AgentCancelledError,
     AgentError,
@@ -145,8 +146,34 @@ class AgentHarness:
         return self._cancelled
 
     def _check_cancelled(self) -> None:
+        """检查是否被取消。
+
+        阶段 10.3：除了进程内的 `_cancelled` 标志，还要查**跨进程**的取消标记。
+
+        为什么两个都要
+        ------------
+        - `_cancelled` —— 本进程内的取消（快，不碰 DB）；
+        - `cancel_handle` —— 别的 worker 发的取消请求（DB 可见）。
+
+        只查前者的话，多进程部署下"另一个进程发起的取消"永远传不过来。
+        """
         if self._cancelled:
             raise AgentCancelledError("任务被取消")
+        # 跨进程取消检查
+        run_id = getattr(self.agent.execution, "task_id", None)
+        if run_id and self._cross_process_cancelled(run_id):
+            self._cancelled = True
+            raise AgentCancelledError("任务被取消")
+
+    def _cross_process_cancelled(self, run_id: str) -> bool:
+        """查跨进程取消标记（DB 不可用时静默跳过）。"""
+        try:
+            from app.agent.cancel_handle import cancel_handle
+
+            return cancel_handle.is_cancelled(run_id)
+        except Exception:  # pragma: no cover - 检查失败不该让任务挂掉
+            logger.debug("cross-process cancel check failed run_id=%s", run_id)
+            return False
 
     def _check_deadline(self) -> None:
         if self.limits.total_timeout is None:
@@ -259,7 +286,7 @@ class AgentHarness:
         """
         fingerprint = args_fingerprint(tool_name, args)
 
-        # 恢复场景：命中检查点则直接复用结果，不重复执行副作用
+        checkpoint_store = get_checkpoint_store()
         if self.checkpoint_enabled:
             existing = checkpoint_store.find(self.agent.execution.task_id, fingerprint)
             if existing is not None:
@@ -381,7 +408,7 @@ class AgentHarness:
 
     # -- 恢复 ---------------------------------------------------------------
     def save_checkpoint(self, task_id: str) -> list[Checkpoint]:
-        return checkpoint_store.load(task_id)
+        return get_checkpoint_store().load(task_id)
 
     def clear_checkpoints(self, task_id: str) -> None:
-        checkpoint_store.clear(task_id)
+        get_checkpoint_store().clear(task_id)

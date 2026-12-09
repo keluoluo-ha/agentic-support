@@ -3,7 +3,7 @@ import logging
 import uuid
 from typing import Any, AsyncIterator
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -12,6 +12,7 @@ from app.agent.customer_service_agent import CustomerServiceAgent
 from app.agent.runner import AgentRunner, RunRequest, get_agent_runner
 from app.agent.task_store import AgentTaskStore
 from app.agent.trace_store import AgentTraceStore
+from app.auth import Principal, get_principal
 from app.tools.registry import DEFAULT_ROLE, ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER
 
 logger = logging.getLogger(__name__)
@@ -59,18 +60,30 @@ def normalize_mode(mode: str | None) -> str | None:
 
 
 class ManusReplyRequest(BaseModel):
+    """ask_human 的续跑请求。
+
+    阶段 10.1：**不再有 `userId` / `role` 字段** ——
+    身份来自鉴权上下文（`Authorization` 头），不是客户端自报的。
+
+    留着这两个字段等于留一个越权口子：
+    客户端可以自称任何用户，续跑时就会加载到别人的上下文。
+    """
+
     run_id: str = Field(alias="runId", min_length=1)
     answer: str = Field(min_length=1)
     chat_id: str | None = Field(default=None, alias="chatId")
-    user_id: str | None = Field(default=None, alias="userId")
-    role: str | None = Field(default=None)
 
 
 class ConfirmRequest(BaseModel):
-    """写操作确认（阶段 7）。"""
+    """写操作确认（阶段 7 + 阶段 10.1）。"""
 
-    # 用户 ID —— 确认凭据绑定用户，防止跨用户冒用
-    user_id: str = Field(alias="userId", min_length=1)
+    # 阶段 10.1：**不再有 `userId` 字段**。
+    #
+    # 原来这里是客户端自称的用户 ID，而 `ConfirmationService.consume()`
+    # 的"绑定本人"校验拿它比对 —— 没有鉴权的前提下，
+    # 任何人都能拿别人的 token 来确认写操作。跨用户冒用防护形同虚设。
+    #
+    # 现在用户 ID 来自鉴权上下文，是**可信**的。
     # 写操作的参数（必须与确认时**完全一致**，否则原确认失效）
     params: dict[str, Any] = Field(default_factory=dict)
     chat_id: str | None = Field(default=None, alias="chatId")
@@ -78,8 +91,12 @@ class ConfirmRequest(BaseModel):
 
 
 @router.post("/ai/manus/confirm/{token}")
-async def confirm(token: str, request: ConfirmRequest):
-    """确认一个待执行的写操作，并携带凭据重新执行（阶段 7）。
+async def confirm(
+    token: str,
+    request: ConfirmRequest,
+    principal: Principal = Depends(get_principal),
+):
+    """确认一个待执行的写操作，并携带凭据重新执行（阶段 7 + 10.1）。
 
     任务书 7.3：「通过 SSE 的 `confirm` 事件通知用户；
     新增接口 `POST /api/ai/manus/confirm/{token}`；确认后携带凭据重新执行。」
@@ -99,6 +116,7 @@ async def confirm(token: str, request: ConfirmRequest):
     安全
     ----
     - 凭据绑定 user_id —— A 的确认不能替 B 确认；
+      阶段 10.1 起，这个 user_id 来自**鉴权上下文**而不是客户端自报；
     - 凭据绑定动作与对象 —— 不能用"取消订单"的确认去退款；
     - 凭据绑定参数摘要 —— **篡改参数后原确认失效**；
     - 有效期 5 分钟 —— 过期要重新发起。
@@ -110,20 +128,24 @@ async def confirm(token: str, request: ConfirmRequest):
 
     service = get_confirmation_service()
     try:
-        credential = service.confirm(token, user_id=request.user_id)
+        credential = service.confirm(token, user_id=principal.user_id)
     except ConfirmationError as exc:
         raise HTTPException(status_code=400, detail=exc.to_dict()) from exc
 
     logger.info(
         "write action confirmed action=%s target=%s user=%s token=%s",
-        credential.action, credential.target, request.user_id, token[:8],
+        credential.action, credential.target, principal.user_id, token[:8],
     )
+
+    # 阶段 10.x：确认动作本身也要有审计记录
+    _audit_confirm(principal, credential)
 
     # 带上凭据重新执行：把凭据注入到参数里，由写工具消费
     execution = await _execute_confirmed_write(
         credential,
         request.params,
-        user_id=request.user_id,
+        user_id=principal.user_id,
+        role=principal.role,
         chat_id=request.chat_id,
         run_id=request.run_id,
     )
@@ -148,8 +170,9 @@ async def _execute_confirmed_write(
     params: dict[str, Any],
     *,
     user_id: str,
-    chat_id: str | None,
-    run_id: str | None,
+    role: str = DEFAULT_ROLE,
+    chat_id: str | None = None,
+    run_id: str | None = None,
 ) -> dict[str, Any]:
     """带凭据重新执行写操作。
 
@@ -178,7 +201,9 @@ async def _execute_confirmed_write(
     ):
         from app.ports.request_context import request_context
 
-        with request_context(_context_for(user_id, run_id, chat_id, credential)):
+        with request_context(
+            _context_for(user_id, role, run_id, chat_id, credential)
+        ):
             result = await tool.ainvoke(payload)
 
     # 解析写工具的统一返回格式，识别"执行被拒"
@@ -215,18 +240,86 @@ def _build_write_tool(action: str):
 
 
 def _context_for(
-    user_id: str, run_id: str | None, chat_id: str | None, credential: Any
+    user_id: str,
+    role: str,
+    run_id: str | None,
+    chat_id: str | None,
+    credential: Any,
 ):
     """构造可信请求上下文（写操作的归属校验依赖它）。"""
     from app.ports.request_context import RequestContext
 
     return RequestContext(
         user_id=user_id,
-        role=DEFAULT_ROLE,
+        role=role or DEFAULT_ROLE,
         conversation_id=chat_id or credential.conversation_id,
         task_id=run_id or credential.task_id,
         root_task_id=credential.root_task_id,
     )
+
+
+def _audit_confirm(principal: Principal, credential: Any) -> None:
+    """把"确认写操作"这个动作记进审计日志（阶段 10.x）。
+
+    为什么确认动作本身也要审计
+    --------------------------
+    写操作的**执行**有审计（`WriteOperationTools._audit_before_execute`），
+    但**确认**这个动作原先只有一条 `logger.info`。
+
+    这两者是不同的审计事实：
+    - 执行审计回答"这笔业务操作做了什么"；
+    - 确认审计回答"**谁**点了确认"。
+
+    少了后者，"用户点了确认"这件事在审计链里就断了 ——
+    而写操作的合法性恰恰建立在确认之上。
+    """
+    try:
+        from app.ports.audit import get_audit_adapter
+
+        get_audit_adapter().record(
+            {
+                "user_id": principal.user_id,
+                "role": principal.role,
+                "tool_name": "confirm_action",
+                "action": credential.action,
+                "target": credential.target,
+                "ok": True,
+                "confirmation_token": credential.token,
+                "task_id": credential.task_id,
+                "root_task_id": credential.root_task_id,
+                "conversation_id": credential.conversation_id,
+                "detail": {"authType": principal.auth_type},
+            }
+        )
+    except Exception:  # pragma: no cover - 审计失败不阻断主流程
+        logger.exception("audit confirm action failed")
+
+
+def _audit_cancel(
+    principal: Principal, run_id: str, cancelled_locally: bool
+) -> None:
+    """把"取消任务"这个动作记进审计日志（阶段 10.x）。
+
+    取消也是**状态变更** —— 任务中途被掐掉，
+    事后必须能查清"是谁在什么时候取消的"。
+    """
+    try:
+        from app.ports.audit import get_audit_adapter
+
+        get_audit_adapter().record(
+            {
+                "user_id": principal.user_id,
+                "role": principal.role,
+                "tool_name": "cancel_run",
+                "action": "cancel",
+                "target": run_id,
+                "ok": True,
+                "task_id": run_id,
+                "detail": {"cancelledLocally": cancelled_locally},
+            }
+        )
+    except Exception:  # pragma: no cover - 审计失败不阻断主流程
+        logger.exception("audit cancel run failed")
 
 
 @router.get("/ai/manus/chat")
@@ -235,30 +328,28 @@ async def chat_stream(
     chatId: str = None,
     runId: str = None,
     replyType: str = None,
-    userId: str = None,
-    role: str = None,
     mode: str = None,
+    principal: Principal = Depends(get_principal),
 ):
     """SSE 流式对话。
 
     对外事件协议保持不变（前端 ai-love-uniapp 依赖）：
-          data: <文本增量>
-      event: ask_human / data: {...}
-      event: done / data: {...}
+        data: <文本增量>
+        event: ask_human / data: {...}
+        event: done / data: {...}
 
-    阶段 2 安全修复：**不再信任请求参数 `role`**
-    ------------------------------------------------
-    改造前 ``?role=admin`` 会直接拿到 admin 工具集 —— 客户端可以自行
-    声明自己的权限，这等于没有权限控制。
+    阶段 10.1：**身份来自鉴权上下文，不再接受客户端传入**。
 
-    鉴权接入前，所有外部请求一律按**最低权限**（customer）执行：
-    只读咨询，不能写文件、不能生成 PDF。
+    改造前 ``?userId=...&role=admin`` 直接决定这次请求以谁的身份、
+    什么权限执行 —— 客户端可以自行声明自己的权限，
+    这等于没有权限控制（`?role=admin` 直接拿到 admin 工具集）。
 
-    需要更高权限的调用方（内部服务、客服坐席工作台）走进程内调用，
-    直接给 AgentRunner 传 ``role=``，不经过 HTTP 查询参数。
+    现在 `userId` / `role` 都取自 `Authorization` 头解析出的 `Principal`：
+    - `userId` -> `principal.user_id`
+    - `role`  -> `principal.role`
 
-    ``role`` 参数保留在签名里是为了**不破坏前端**（前端仍在传），
-    但它的值会被忽略 —— 记录一条 warning 便于发现异常调用。
+    角色**不再固定为 customer** —— token 里是什么角色就是什么角色
+    （非法角色降级为 customer，绝不放大权限）。
 
     阶段 6 新增 ``mode`` 参数
     ------------------------
@@ -268,11 +359,6 @@ async def chat_stream(
     ``mode=multi`` 走 Supervisor 调度，并新增两类 SSE 事件：
     ``plan``（计划）与 ``agent``（子 Agent 完成）。
     """
-    if role and normalize_role(role) != DEFAULT_ROLE:
-        logger.warning(
-            "ignoring untrusted role parameter role=%s (forced to %s)", role, DEFAULT_ROLE
-        )
-
     normalized_mode = normalize_mode(mode)
     if normalized_mode == "":
         raise HTTPException(status_code=400, detail="mode 只能是 single 或 multi")
@@ -281,9 +367,9 @@ async def chat_stream(
     request = RunRequest(
         message=message,
         conversation_id=chatId,
-        user_id=userId,
+        user_id=principal.user_id,
         run_id=runId or str(uuid.uuid4()),
-        role=DEFAULT_ROLE,  # 固定最低权限
+        role=principal.role,
         mode=normalized_mode,
     )
 
@@ -322,24 +408,22 @@ async def chat_stream(
 
 
 @router.post("/ai/manus/reply")
-async def reply(request: ManusReplyRequest):
+async def reply(
+    request: ManusReplyRequest,
+    principal: Principal = Depends(get_principal),
+):
     """ask_human 的续跑接口：用户回答后带着原上下文继续。
 
-    阶段 2：同样**不信任**请求里的 `role`，固定最低权限。
+    阶段 10.1：身份来自鉴权上下文（不再有 `userId` / `role` 字段）。
     """
     if run_state_store.get(request.run_id) is None:
         raise HTTPException(status_code=404, detail="runId不存在或已过期")
 
-    if request.role and normalize_role(request.role) != DEFAULT_ROLE:
-        logger.warning(
-            "ignoring untrusted role parameter role=%s (forced to %s)",
-            request.role,
-            DEFAULT_ROLE,
-        )
-
-    agent = CustomerServiceAgent(role=DEFAULT_ROLE)
+    agent = CustomerServiceAgent(role=principal.role)
     agent.bind_context(
-        conversation_id=request.chat_id, user_id=request.user_id, task_id=request.run_id
+        conversation_id=request.chat_id,
+        user_id=principal.user_id,
+        task_id=request.run_id,
     )
 
     from app.agent.harness import AgentHarness
@@ -378,37 +462,117 @@ async def reply(request: ManusReplyRequest):
 
 
 @router.post("/ai/manus/cancel/{run_id}")
-async def cancel_run(run_id: str):
-    """主动终止一个正在执行的任务（第五阶段 5.1「任务取消」）。"""
+async def cancel_run(
+    run_id: str,
+    principal: Principal = Depends(get_principal),
+):
+    """主动终止一个正在执行的任务（第五阶段 5.1「任务取消」）。
+
+    阶段 10.3：**取消句柄支持跨进程** —— 先在 DB 里写取消标记，
+    再尝试取消本进程内的活跃任务。
+
+    为什么两个都要做
+    --------------
+    - 本进程内有活跃句柄 -> 直接取消（立即生效）；
+    - 只有 DB 标记 -> 另一个 worker 里的任务会在下一次检查点时发现标记并退出。
+
+    只做前者的话，请求落到另一个 worker 就 404 —— 多进程部署下取消功能形同虚设。
+
+    **先判断任务存不存在，再落标记** ——
+    反过来做的话，"不存在的任务"也会被标记成功，接口永远返回 200，
+    调用方就失去了"任务不存在"这个信号。
+    """
+    from app.agent.cancel_handle import cancel_handle
+
     runner = get_agent_runner()
-    if not runner.cancel(run_id):
+    cancelled_locally = runner.cancel(run_id)
+
+    if not cancelled_locally and not _task_exists(run_id):
         raise HTTPException(status_code=404, detail="任务不存在或已结束")
+
+    # 任务确实存在（本地活跃或 DB 里有记录）-> 落跨进程取消标记
+    cancel_handle.request_cancel(run_id, user_id=principal.user_id)
+
+    _audit_cancel(principal, run_id, cancelled_locally)
     return {"runId": run_id, "status": "CANCELLED"}
+
+
+def _task_exists(run_id: str) -> bool:
+    """这个 run_id 对应的任务是否存在（DB 或进程内活跃句柄）。
+
+    查 `agent_task` 表 —— 任务创建时就会落一行。
+    """
+    try:
+        from sqlalchemy import select
+
+        from app.agent.task_store import AgentTask
+        from app.db.session import SessionLocal
+
+        with SessionLocal() as db:
+            row = db.scalar(
+                select(AgentTask.task_id).where(AgentTask.task_id == run_id)
+            )
+            return row is not None
+    except Exception:
+        # DB 不可用时无法确认 —— 保守起见当作"存在"，
+        # 让取消请求至少能被记录下来（本地取消仍然生效）。
+        logger.debug("task existence check failed run_id=%s", run_id)
+        return True
 
 
 @router.get("/ai/manus/tasks")
 async def list_tasks(
     limit: int = Query(default=20, ge=1, le=200),
-    userId: str = Query(default=None),
+    principal: Principal = Depends(get_principal),
 ):
-    """列出最近的任务状态。"""
-    return AgentTaskStore.list_tasks(user_id=userId, limit=limit)
+    """列出最近的任务状态。
+
+    阶段 10.1：**只返回当前用户自己的任务**。
+
+    原来 `userId` 是查询参数、客户端自报 —— 改个数字就能看别人的任务。
+    现在用户 ID 来自鉴权上下文。
+    """
+    return AgentTaskStore.list_tasks(user_id=principal.user_id, limit=limit)
 
 
 @router.get("/ai/manus/tasks/{task_id}")
-async def get_task(task_id: str):
-    """查询单个任务的状态。"""
+async def get_task(
+    task_id: str,
+    principal: Principal = Depends(get_principal),
+):
+    """查询单个任务的状态。
+
+    阶段 10.1：**校验归属** —— 不是自己的任务返回 404（不是 403）。
+
+    为什么返回 404 而不是 403
+    ----------------------
+    403 等于告诉对方"这个 ID 是存在的，只是你不能看" ——
+    这是**信息泄露**：可以用来探测哪些 task_id 存在。
+    返回 404 与"不存在"不可区分。
+    """
     data: Any = AgentTaskStore.get(task_id)
     if data is None:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    owner = data.get("userId") or data.get("user_id")
+    if owner and owner != principal.user_id and principal.role != ROLE_ADMIN:
         raise HTTPException(status_code=404, detail="任务不存在")
     return data
 
 
 @router.get("/ai/manus/traces/{task_id}")
-async def get_trace(task_id: str):
-    """按 task_id 查询一次执行的完整轨迹（可观测性入口）。"""
+async def get_trace(
+    task_id: str,
+    principal: Principal = Depends(get_principal),
+):
+    """按 task_id 查询一次执行的完整轨迹（可观测性入口）。
+
+    阶段 10.1：**校验归属**（同 `get_task`，返回 404 而非 403）。
+    """
     data: Any = AgentTraceStore.load(task_id)
     if data is None:
+        raise HTTPException(status_code=404, detail="轨迹不存在")
+    owner = data.get("userId") or data.get("user_id")
+    if owner and owner != principal.user_id and principal.role != ROLE_ADMIN:
         raise HTTPException(status_code=404, detail="轨迹不存在")
     return data
 
@@ -416,9 +580,12 @@ async def get_trace(task_id: str):
 @router.get("/ai/manus/traces")
 async def list_traces(
     limit: int = Query(default=20, ge=1, le=200),
-    userId: str = Query(default=None),
+    principal: Principal = Depends(get_principal),
 ):
-    """列出最近的执行轨迹摘要。"""
+    """列出最近的执行轨迹摘要。
+
+    阶段 10.1：**只列当前用户自己的轨迹**（原来 `userId` 是客户端自报的）。
+    """
     from sqlalchemy import select
 
     from app.agent.trace_store import AgentTraceRecord
@@ -427,8 +594,8 @@ async def list_traces(
     try:
         with SessionLocal() as db:
             stmt = select(AgentTraceRecord).order_by(AgentTraceRecord.id.desc()).limit(limit)
-            if userId:
-                stmt = stmt.where(AgentTraceRecord.user_id == userId)
+            if principal.role != ROLE_ADMIN:
+                stmt = stmt.where(AgentTraceRecord.user_id == principal.user_id)
             rows = db.scalars(stmt).all()
             return [
                 {

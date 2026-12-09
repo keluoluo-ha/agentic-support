@@ -40,6 +40,64 @@ os.environ.setdefault("PG_USER", "test")
 os.environ.setdefault("PG_PASSWORD", "test")
 os.environ.setdefault("PG_DB", "test")
 
+# ---------------------------------------------------------------------------
+# 鉴权测试凭据（阶段 10.1）
+#
+# 阶段 10.1 起，HTTP 接口一律要求 `Authorization: Bearer <token>`，
+# 无凭证返回 401。测试里用固定的静态 token，避免每个用例都去签 JWT。
+#
+# 注意：这里用 `setdefault` 而不是直接赋值 ——
+# 如果开发者在 .env 里配了真实的 `AUTH_STATIC_TOKENS`，不应该被测试覆盖。
+# ---------------------------------------------------------------------------
+
+TEST_TOKEN_CUSTOMER = "test-token-customer"
+TEST_TOKEN_AGENT = "test-token-agent"
+TEST_TOKEN_ADMIN = "test-token-admin"
+
+os.environ.setdefault(
+    "AUTH_STATIC_TOKENS",
+    '{"%s": {"user_id": "u_customer", "role": "customer"},'
+    ' "%s": {"user_id": "u_agent", "role": "agent"},'
+    ' "%s": {"user_id": "u_admin", "role": "admin"}}'
+    % (TEST_TOKEN_CUSTOMER, TEST_TOKEN_AGENT, TEST_TOKEN_ADMIN),
+)
+
+# fixture 里订单归属的客户 ID —— 写操作的归属校验用它
+FIXTURE_CUSTOMER_ID = "C1001"
+
+
+def register_token(user_id: str, role: str = "customer") -> str:
+    """为指定用户注册一个静态 token，返回 token 字符串。
+
+    为什么需要这个
+    --------------
+    阶段 10.1 之后，用户 ID 只来自 token，不再是请求参数。
+    但有些测试需要**不同的用户**（比如"记忆按用户隔离"这类用例，
+    每个用例要用一个独立用户避免互相污染）。
+
+    `app.auth.static_tokens()` 每次调用都重新读环境变量，
+    所以运行时改 `AUTH_STATIC_TOKENS` 就能注册新 token。
+
+    只在测试里用 —— 生产环境靠 JWT 或企业 SSO 签发，不走这条路。
+    """
+    import json
+    import secrets
+
+    token = f"test-token-{secrets.token_hex(8)}"
+    raw = os.environ.get("AUTH_STATIC_TOKENS", "{}")
+    try:
+        table = json.loads(raw)
+    except ValueError:
+        table = {}
+    table[token] = {"user_id": user_id, "role": role}
+    os.environ["AUTH_STATIC_TOKENS"] = json.dumps(table)
+    return token
+
+
+def auth_header(token: str) -> dict[str, str]:
+    """构造 `Authorization` 头。"""
+    return {"Authorization": f"Bearer {token}"}
+
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "integration: 需要真实外部服务的集成测试（默认跳过）")

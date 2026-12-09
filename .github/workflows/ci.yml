@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# 阶段 10.5：离线评测接入回归流程。
+#
+# 门禁跑的是**确定性**评测（mock Agent，不烧付费调用），
+# 所以 CI 不需要模型凭据，也不需要外部服务。
+
+jobs:
+  test:
+    name: 单元测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 单元测试（不需要外部服务）
+        env:
+          # 测试里这些值只用于让配置模块能正常导入；
+          # 标注 integration 的用例默认跳过。
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: test
+          MYSQL_PASSWORD: test
+          MYSQL_DATABASE: test
+          PG_HOST: 127.0.0.1
+          PG_PORT: 5432
+          PG_USER: test
+          PG_PASSWORD: test
+          PG_DB: test
+          SEARCH_API_KEY: test-dummy-key
+          RABBITMQ_URL: amqp://guest:guest@127.0.0.1:5672/
+        run: python -m pytest tests/ -q
+
+  regression-gate:
+    name: 离线评测回归门禁
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 跑回归门禁（硬失败一票否决 + 回归对比）
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: test
+          MYSQL_PASSWORD: test
+          MYSQL_DATABASE: test
+          PG_HOST: 127.0.0.1
+          PG_PORT: 5432
+          PG_USER: test
+          PG_PASSWORD: test
+          PG_DB: test
+          SEARCH_API_KEY: test-dummy-key
+          RABBITMQ_URL: amqp://guest:guest@127.0.0.1:5672/
+        run: |
+          python scripts/regression_gate.py \
+            --dataset evaluation/agent_eval_dataset.json \
+            --name ci_gate \
+            --agent-mode mock
+
+      - name: 上传门禁报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-gate-report
+          path: evaluation_reports/ci_gate.gate.json
+          if-no-files-found: warn

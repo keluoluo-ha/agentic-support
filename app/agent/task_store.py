@@ -59,6 +59,19 @@ class AgentTask(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_message: Mapped[str | None] = mapped_column(Text)
     result_summary: Mapped[str | None] = mapped_column(Text)
+    # --- 阶段 9/10：Multi-Agent 计划快照 ---
+    # 阶段 9 的 `migration_s9_multi_plan.sql` 已经加了这些列，
+    # 但 Python 侧一直没接 —— 计划快照只存在进程内的 run_state_store 里，
+    # 多进程部署下换个 worker 就读不到了（阶段 10.3 补上）。
+    plan_status: Mapped[str | None] = mapped_column(
+        String(32), comment="计划状态（RUNNING/WAITING/DONE/FAILED）"
+    )
+    plan_version: Mapped[int | None] = mapped_column(
+        Integer, comment="计划版本号（每次修订 +1）"
+    )
+    plan_json: Mapped[str | None] = mapped_column(
+        Text, comment="计划快照JSON（WAITING续跑时用于恢复）"
+    )
     created_at: Mapped[Any] = mapped_column(
         DateTime, server_default=text("CURRENT_TIMESTAMP"), comment="创建时间"
     )
@@ -186,5 +199,51 @@ class AgentTaskStore:
 
 
 def create_task_tables() -> None:
-    """幂等建表。"""
-    Base.metadata.create_all(bind=SessionLocal.get_bind(), tables=[AgentTask.__table__])
+    """幂等建表 + 补列。"""
+    from app.db.session import engine
+
+    Base.metadata.create_all(bind=engine, tables=[AgentTask.__table__])
+    _ensure_plan_columns()
+
+
+def _ensure_plan_columns() -> None:
+    """给已有的 `agent_task` 表补阶段 9/10 的计划快照列。
+
+    为什么需要
+    ----------
+    `create_all` **只建新表，不会给已存在的表加列**。
+    `scripts/migration_s9_multi_plan.sql` 已经加了 `plan_status` /
+    `plan_version` / `plan_json` 三列，但：
+    - 没跑过迁移脚本的库没有这三列；
+    - 跑过迁移脚本的库，Python 侧现在才开始用它们。
+
+    两种情况都要能正常写库，所以这里做一次幂等 ALTER ——
+    用 `information_schema` 判断列是否存在，避免重复 ALTER 报错。
+
+    与 `trace_store._ensure_session_role_column` 同一套路。
+    """
+    from sqlalchemy import text
+
+    columns = {
+        "plan_status": "VARCHAR(32) NULL COMMENT '计划状态（RUNNING/WAITING/DONE/FAILED）'",
+        "plan_version": "INT NULL COMMENT '计划版本号（每次修订 +1）'",
+        "plan_json": "MEDIUMTEXT NULL COMMENT '计划快照JSON（WAITING续跑时用于恢复）'",
+    }
+    try:
+        with SessionLocal() as db:
+            for name, ddl in columns.items():
+                exists = db.execute(
+                    text(
+                        "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'agent_task' "
+                        "AND COLUMN_NAME = :name"
+                    ),
+                    {"name": name},
+                ).scalar()
+                if exists:
+                    continue
+                db.execute(text(f"ALTER TABLE agent_task ADD COLUMN {name} {ddl}"))
+                logger.info("agent_task.%s column added", name)
+            db.commit()
+    except Exception:  # pragma: no cover - 迁移失败不应阻断服务启动
+        logger.exception("add agent_task plan columns failed")

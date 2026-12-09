@@ -31,6 +31,7 @@
 | 阶段 7 | [STAGE7_REPORT.md](STAGE7_REPORT.md) | 写操作确认流程（一次性凭据 + 确认端点 + 审计前置）+ CRMAgent |
 | 阶段 8 | [STAGE8_REPORT.md](STAGE8_REPORT.md) | ProductAgent + `product_compare` + 商品知识集合拆分 + 商品域/资费域边界修复 |
 | 阶段 9 | [STAGE9_REPORT.md](STAGE9_REPORT.md) | 步骤依赖跳过 + 计划版本与 Trace 落库 + 目标 Agent 改派 + WAITING 续跑 + 并行遇确认暂停 + 三项协作指标与 Single/Multi 对比 |
+| 阶段 10 | [STAGE10_REPORT.md](STAGE10_REPORT.md) | Bearer 鉴权 + 多进程 MySQL 运行态存储 + 管理端指标 + 离线评测 CI 门禁 + 增量迁移脚本 |
 
 ## 核心结论
 
